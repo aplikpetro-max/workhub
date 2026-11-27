@@ -1,0 +1,7 @@
+{
+  "name": "WorkHub 360",
+  "description": "Personal Work Management System for Oil & Gas Operations, Production Monitoring, and Laboratory Activities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

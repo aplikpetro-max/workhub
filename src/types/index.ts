@@ -1,0 +1,218 @@
+export type Language = 'id' | 'en';
+
+export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
+
+export type ActivityStatus = 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled';
+
+export type FollowUpStatus = 'Open' | 'In Progress' | 'Pending' | 'Completed' | 'Cancelled' | 'Overdue';
+
+export type WorkCategory =
+  | 'Production Monitoring'
+  | 'Laboratory Activities'
+  | 'Sampling Activities'
+  | 'Chemical Injection Monitoring'
+  | 'Chemical Consumption'
+  | 'Equipment Inspection'
+  | 'Maintenance'
+  | 'Troubleshooting'
+  | 'Operational Coordination'
+  | 'HSE'
+  | 'Administration'
+  | 'Other';
+
+export interface ActivityAttachment {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  dataUrl?: string;
+}
+
+export interface ActivityRecord {
+  id: string; // e.g. "LOG-2026-0042"
+  activityDate: string; // YYYY-MM-DD
+  activityTime: string; // HH:mm
+  category: WorkCategory;
+  title: string;
+  location: string;
+  description: string;
+  workResults: string;
+  relatedEquipment?: string;
+  relatedPersonOrDept: string;
+  status: ActivityStatus;
+  priority: Priority;
+  attachments?: ActivityAttachment[];
+  additionalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FollowUpUpdate {
+  id: string;
+  timestamp: string;
+  author: string;
+  note: string;
+  progressPercent: number;
+  newStatus?: FollowUpStatus;
+}
+
+export interface FollowUpRecord {
+  id: string; // e.g. "ACT-2026-0018"
+  relatedActivityId?: string;
+  relatedActivityTitle?: string;
+  title: string;
+  findingDescription: string;
+  requiredAction: string;
+  pic: string;
+  department: string;
+  priority: Priority;
+  startDate: string;
+  dueDate: string;
+  progressPercentage: number; // 0 - 100
+  status: FollowUpStatus;
+  latestUpdate: string;
+  completionDate?: string;
+  evidenceNotes?: string;
+  attachments?: ActivityAttachment[];
+  history: FollowUpUpdate[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LabMonitoringCategory = 'Liquid' | 'Chemical' | 'Gas' | 'WellTest';
+
+export interface PointParameter {
+  id?: string;
+  name: string; // e.g. "Water Cut (BS&W)", "Salinity", "pH"
+  value: number;
+  unit: string; // e.g. "%", "ppm", "psig", "°C"
+  minSpec?: number;
+  maxSpec?: number;
+  status: 'In Spec' | 'Warning' | 'Out of Spec';
+}
+
+export interface SamplingPointGroup {
+  id: string; // e.g. "SMP-2026-001"
+  samplingPoint: string; // e.g. "Separator V-101 Oil Outlet"
+  wellOrUnit: string; // e.g. "Well TB-04" or "CP-Train-1"
+  sampleDate: string; // YYYY-MM-DD
+  sampleTime: string; // HH:mm
+  category: LabMonitoringCategory;
+  parameters: PointParameter[];
+  overallStatus: 'In Spec' | 'Warning' | 'Out of Spec';
+  testedBy: string;
+  shift: 'Day Shift' | 'Night Shift';
+  remarks?: string;
+  sourceImageUrl?: string; // photo/scan of test sheet
+  imageAttachment?: string; // base64 or url of uploaded logsheet
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface LabMonitoringRecord {
+  id: string; // e.g. "LAB-2026-0105"
+  samplingPointId?: string; // Links back to SamplingPointGroup
+  sampleDate: string; // YYYY-MM-DD
+  sampleTime: string; // HH:mm
+  samplingPoint: string; // e.g. "Separator V-101 Oil Outlet"
+  wellOrUnit: string; // e.g. "Well TB-04" or "CP-Train-1"
+  category: LabMonitoringCategory;
+  parameterName: string; // e.g. "Water Cut (BS&W)", "pH", "Salinity", "Demulsifier Dosage"
+  value: number;
+  unit: string; // e.g. "%", "ppm", "L/day", "psig"
+  minSpec?: number;
+  maxSpec?: number;
+  status: 'In Spec' | 'Warning' | 'Out of Spec';
+  testedBy: string;
+  shift: 'Day Shift' | 'Night Shift';
+  remarks?: string;
+  createdAt: string;
+}
+
+export interface EquipmentRecord {
+  id: string; // e.g. "EQP-2026-0012"
+  tagNumber: string; // e.g. "P-102A"
+  name: string; // e.g. "Main Crude Transfer Pump"
+  area: string; // e.g. "Central Gathering Station"
+  system: string; // e.g. "Export Pumping System"
+  issueDate: string;
+  problemDescription: string;
+  rootCauseAnalysis?: string;
+  actionTaken: string;
+  downtimeHours: number;
+  sparesUsed?: string;
+  status: 'Under Observation' | 'Repaired' | 'Awaiting Spares' | 'Scheduled Overhaul';
+  pic: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HSEObservationRecord {
+  id: string; // e.g. "HSE-2026-0034"
+  date: string;
+  time: string;
+  location: string;
+  type: 'Safe Act' | 'Unsafe Act' | 'Unsafe Condition' | 'Environmental / Spill' | 'Near Miss';
+  severity: 'Low' | 'Medium' | 'High';
+  description: string;
+  immediateAction: string;
+  recommendation: string;
+  reportedBy: string;
+  assignedPIC?: string;
+  status: 'Open' | 'Closed' | 'Monitoring';
+  createdAt: string;
+}
+
+export interface MeetingRecord {
+  id: string; // e.g. "MTG-2026-0015"
+  title: string;
+  date: string;
+  time: string;
+  location: string; // e.g. "Main Control Room / Zoom"
+  organizer: string;
+  attendees: string;
+  keyDiscussions: string;
+  decisionsMade: string;
+  actionItemIds?: string[];
+  createdAt: string;
+}
+
+export type ReportFormat = 'executive' | 'detailed' | 'presentation';
+
+export interface WeeklyReportRecord {
+  id: string; // e.g. "REP-2026-W45"
+  title: string;
+  startDate: string;
+  endDate: string;
+  format: ReportFormat;
+  language: Language;
+  author: string;
+  status: 'Draft' | 'Finalized';
+  executiveSummary: string;
+  keyAccomplishments: string[];
+  importantFindings: string[];
+  outstandingIssues: string[];
+  nextWeekPriorities: string[];
+  rawMarkdownContent?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserProfile {
+  name: string;
+  title: string;
+  company: string;
+  facility: string;
+  badgeId: string;
+  email: string;
+}
+
+export interface DashboardStats {
+  totalActivities: number;
+  completedTasks: number;
+  ongoingTasks: number;
+  openFollowUps: number;
+  overdueTasks: number;
+  criticalIssues: number;
+  completionRate: number;
+}
