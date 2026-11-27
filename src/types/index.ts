@@ -81,28 +81,48 @@ export interface FollowUpRecord {
 
 export type LabMonitoringCategory = 'Liquid' | 'Chemical' | 'Gas' | 'WellTest';
 
+export type SampleType = 'Gas' | 'Liquid' | 'Chemical' | 'Deposit' | 'Other';
+
+export type LabJobType = 'Daily Routine' | 'Additional Job';
+
 export interface PointParameter {
   id?: string;
   name: string; // e.g. "Water Cut (BS&W)", "Salinity", "pH"
-  value: number;
+  method?: string; // e.g. "ASTM D4007"
+  value: number | null; // null when notAnalyzed is true ("Belum tersedia")
+  notAnalyzed?: boolean;
   unit: string; // e.g. "%", "ppm", "psig", "°C"
   minSpec?: number;
   maxSpec?: number;
-  status: 'In Spec' | 'Warning' | 'Out of Spec';
+  status: 'In Spec' | 'Warning' | 'Out of Spec' | 'Not Analyzed';
+  remarks?: string;
 }
 
 export interface SamplingPointGroup {
   id: string; // e.g. "SMP-2026-001"
-  samplingPoint: string; // e.g. "Separator V-101 Oil Outlet"
+  jobType?: LabJobType; // defaults to 'Daily Routine' for legacy records
+  templateId?: string;
+  templateName?: string;
+  sampleId?: string; // e.g. "SAMP-2026-001"
+  sampleType?: SampleType;
+  otherSampleType?: string;
+  samplingPoint: string; // e.g. "Wellhead TB-04 Header"
   wellOrUnit: string; // e.g. "Well TB-04" or "CP-Train-1"
-  sampleDate: string; // YYYY-MM-DD
-  sampleTime: string; // HH:mm
+  sampleDate: string; // Sampling Date YYYY-MM-DD
+  sampleTime: string; // Sampling Time HH:mm
+  analysisDate?: string; // Analysis Date YYYY-MM-DD
+  analysisTime?: string; // Analysis Time HH:mm
   category: LabMonitoringCategory;
   parameters: PointParameter[];
-  overallStatus: 'In Spec' | 'Warning' | 'Out of Spec';
-  testedBy: string;
+  overallStatus: 'In Spec' | 'Warning' | 'Out of Spec' | 'Partial';
+  testedBy: string; // Analyst / Operator
   shift: 'Day Shift' | 'Night Shift';
-  remarks?: string;
+  remarks?: string; // Sample Description Notes
+  // Additional Job fields
+  additionalJobType?: string;
+  analysisPurpose?: string;
+  requester?: string;
+  additionalNotes?: string;
   sourceImageUrl?: string; // photo/scan of test sheet
   imageAttachment?: string; // base64 or url of uploaded logsheet
   createdAt: string;
@@ -112,12 +132,19 @@ export interface SamplingPointGroup {
 export interface LabMonitoringRecord {
   id: string; // e.g. "LAB-2026-0105"
   samplingPointId?: string; // Links back to SamplingPointGroup
-  sampleDate: string; // YYYY-MM-DD
-  sampleTime: string; // HH:mm
+  sampleId?: string;
+  sampleType?: SampleType;
+  otherSampleType?: string;
+  sampleDate: string; // Sampling Date YYYY-MM-DD
+  sampleTime: string; // Sampling Time HH:mm
+  analysisDate?: string; // Analysis Date YYYY-MM-DD
+  analysisTime?: string; // Analysis Time HH:mm
   samplingPoint: string; // e.g. "Separator V-101 Oil Outlet"
   wellOrUnit: string; // e.g. "Well TB-04" or "CP-Train-1"
   category: LabMonitoringCategory;
+  jobType?: LabJobType;
   parameterName: string; // e.g. "Water Cut (BS&W)", "pH", "Salinity", "Demulsifier Dosage"
+  method?: string;
   value: number;
   unit: string; // e.g. "%", "ppm", "L/day", "psig"
   minSpec?: number;
@@ -126,7 +153,42 @@ export interface LabMonitoringRecord {
   testedBy: string;
   shift: 'Day Shift' | 'Night Shift';
   remarks?: string;
+  parameterNotes?: string;
+  additionalJobType?: string;
+  analysisPurpose?: string;
+  requester?: string;
   createdAt: string;
+}
+
+export interface LabTemplateParameter {
+  id: string;
+  name: string;
+  method: string;
+  unit: string;
+  minSpec?: number;
+  maxSpec?: number;
+  order: number;
+}
+
+export interface LabTemplate {
+  id: string; // e.g. "TPL-..."
+  name: string;
+  samplingPoint: string;
+  wellOrUnit?: string;
+  sampleType?: SampleType;
+  otherSampleType?: string;
+  category: LabMonitoringCategory;
+  jobType: LabJobType;
+  isDefaultForSamplingPoint: boolean;
+  parameters: LabTemplateParameter[];
+  defaultAnalyst?: string;
+  defaultRemarks?: string;
+  defaultAdditionalJobType?: string;
+  defaultAnalysisPurpose?: string;
+  defaultRequester?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface EquipmentRecord {

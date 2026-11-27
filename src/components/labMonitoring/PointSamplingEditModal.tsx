@@ -56,11 +56,15 @@ export const PointSamplingEditModal: React.FC<Props> = ({
       next[index] = { ...next[index], [field]: val };
 
       const p = next[index];
-      const numVal = Number(p.value);
-      let isOutOfSpec = false;
-      if (p.maxSpec !== undefined && numVal > p.maxSpec) isOutOfSpec = true;
-      if (p.minSpec !== undefined && numVal < p.minSpec) isOutOfSpec = true;
-      p.status = isOutOfSpec ? 'Out of Spec' : 'In Spec';
+      if (p.notAnalyzed || p.value === null || p.value === undefined) {
+        p.status = 'Not Analyzed';
+      } else {
+        const numVal = Number(p.value);
+        let isOutOfSpec = false;
+        if (p.maxSpec !== undefined && numVal > p.maxSpec) isOutOfSpec = true;
+        if (p.minSpec !== undefined && numVal < p.minSpec) isOutOfSpec = true;
+        p.status = isOutOfSpec ? 'Out of Spec' : 'In Spec';
+      }
 
       return next;
     });
@@ -71,6 +75,7 @@ export const PointSamplingEditModal: React.FC<Props> = ({
       ...prev,
       {
         name: 'Parameter Baru',
+        method: '',
         value: 0,
         unit: 'ppm',
         status: 'In Spec',
@@ -87,10 +92,13 @@ export const PointSamplingEditModal: React.FC<Props> = ({
     if (!samplingPoint.trim() || !wellOrUnit.trim() || parameters.length === 0) return;
 
     const isAnyOutOfSpec = parameters.some((p) => p.status === 'Out of Spec');
+    const hasNotAnalyzed = parameters.some((p) => p.notAnalyzed || p.status === 'Not Analyzed');
     const id = pointToEdit?.id || `SP-${Date.now().toString(36).toUpperCase()}`;
 
     const newGroup: SamplingPointGroup = {
       id,
+      jobType: pointToEdit?.jobType || 'Daily Routine',
+      sampleId: pointToEdit?.sampleId,
       samplingPoint: samplingPoint.trim(),
       wellOrUnit: wellOrUnit.trim(),
       sampleDate,
@@ -99,7 +107,7 @@ export const PointSamplingEditModal: React.FC<Props> = ({
       testedBy,
       shift,
       parameters,
-      overallStatus: isAnyOutOfSpec ? 'Out of Spec' : 'In Spec',
+      overallStatus: isAnyOutOfSpec ? 'Out of Spec' : hasNotAnalyzed ? 'Partial' : 'In Spec',
       remarks,
       createdAt: pointToEdit?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -246,10 +254,10 @@ export const PointSamplingEditModal: React.FC<Props> = ({
                     <input
                       type="number"
                       step="any"
-                      required
-                      value={p.value}
+                      required={!p.notAnalyzed}
+                      value={p.value ?? ''}
                       onChange={(e) =>
-                        handleParamChange(idx, 'value', parseFloat(e.target.value) || 0)
+                        handleParamChange(idx, 'value', e.target.value === '' ? null : parseFloat(e.target.value))
                       }
                       placeholder="Nilai"
                       className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"

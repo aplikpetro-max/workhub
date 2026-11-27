@@ -631,13 +631,13 @@ export const ImageSamplingExtractionModal: React.FC<Props> = ({
                                   <input
                                     type="number"
                                     step="any"
-                                    value={param.value}
+                                    value={param.value ?? ''}
                                     onChange={(e) =>
                                       updateParameter(
                                         pIdx,
                                         paramIdx,
                                         'value',
-                                        parseFloat(e.target.value) || 0
+                                        e.target.value === '' ? null : parseFloat(e.target.value)
                                       )
                                     }
                                     className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-xs font-bold text-slate-900 dark:text-white"

@@ -1,0 +1,1209 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+  ReferenceLine,
+} from 'recharts';
+import {
+  TrendingUp,
+  Download,
+  FileSpreadsheet,
+  Search,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  AlertTriangle,
+  Filter,
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { useApp } from '../../context/AppContext';
+import { LabJobType } from '../../types';
+import {
+  buildUnifiedTrendRows,
+  getTodayLocalYMD,
+  offsetLocalYMD,
+  UnifiedLabTrendRow,
+} from './labHelpers';
+
+const SERIES_COLORS = [
+  '#0d9488', // Teal 600
+  '#2563eb', // Blue 600
+  '#d97706', // Amber 600
+  '#e11d48', // Rose 600
+  '#7c3aed', // Violet 600
+  '#059669', // Emerald 600
+  '#0284c7', // Sky 600
+  '#ea580c', // Orange 600
+];
+
+type SortField = 'date' | 'samplingPoint' | 'value';
+type SortDir = 'asc' | 'desc';
+type DateAxisMode = 'sampling' | 'analysis';
+
+interface ChartTooltipMeta {
+  samplingPoint: string;
+  sampleDate: string;
+  sampleTime: string;
+  analysisDate: string;
+  analysisTime: string;
+  sampleId: string;
+  sampleTypeDisplay: string;
+  parameterName: string;
+  value: number;
+  unit: string;
+  method: string;
+  jobType: LabJobType;
+  testedBy: string;
+  status: string;
+}
+
+export const LabTrendingView: React.FC = () => {
+  const { samplingPoints, labRecords } = useApp();
+
+  // Build unified, deduplicated analyzed rows from database
+  const allTrendRows = useMemo(
+    () => buildUnifiedTrendRows(samplingPoints, labRecords),
+    [samplingPoints, labRecords]
+  );
+
+  // Unique options derived from actual DB data
+  const allSamplingPoints = useMemo(() => {
+    const s = new Set<string>();
+    allTrendRows.forEach((r) => s.add(r.samplingPoint));
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [allTrendRows]);
+
+  const allParameters = useMemo(() => {
+    const s = new Set<string>();
+    allTrendRows.forEach((r) => s.add(r.parameterName));
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [allTrendRows]);
+
+  const allMethods = useMemo(() => {
+    const s = new Set<string>();
+    allTrendRows.forEach((r) => {
+      if (r.method && r.method !== '-') s.add(r.method);
+    });
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [allTrendRows]);
+
+  // Date Axis Mode (defaults to Sampling Date, optional Analysis Date)
+  const [dateAxisMode, setDateAxisMode] = useState<DateAxisMode>('sampling');
+
+  const getRowDate = (r: UnifiedLabTrendRow, mode: DateAxisMode = dateAxisMode) =>
+    mode === 'analysis' ? r.analysisDate : r.sampleDate;
+
+  const getRowTime = (r: UnifiedLabTrendRow, mode: DateAxisMode = dateAxisMode) =>
+    mode === 'analysis' ? r.analysisTime : r.sampleTime;
+
+  // Date bounds across database for active date axis
+  const dbDateBounds = useMemo(() => {
+    if (allTrendRows.length === 0) {
+      const today = getTodayLocalYMD();
+      return { min: offsetLocalYMD(-30), max: today };
+    }
+    const dates = allTrendRows
+      .map((r) => (dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate))
+      .sort();
+    return { min: dates[0], max: dates[dates.length - 1] };
+  }, [allTrendRows, dateAxisMode]);
+
+  // Filter states
+  const [selectedSamplingPoints, setSelectedSamplingPoints] = useState<string[]>([]);
+  const [pointSearch, setPointSearch] = useState<string>('');
+  const [selectedParameter, setSelectedParameter] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>(dbDateBounds.min);
+  const [endDate, setEndDate] = useState<string>(dbDateBounds.max);
+  const [hasInitializedDates, setHasInitializedDates] = useState<boolean>(false);
+  const [jobTypeFilter, setJobTypeFilter] = useState<'ALL' | LabJobType>('ALL');
+  const [methodFilter, setMethodFilter] = useState<string>('ALL');
+  const [selectedUnit, setSelectedUnit] = useState<string>('ALL');
+
+  // Table states
+  const [tableSearch, setTableSearch] = useState<string>('');
+  const [sortField, setSortField] = useState<SortField>('date');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+
+  // Initialize default parameter & sampling points when data loads
+  useEffect(() => {
+    if (allParameters.length > 0 && (!selectedParameter || !allParameters.includes(selectedParameter))) {
+      const preferred =
+        allParameters.find((p) => p.toLowerCase().includes('water cut')) || allParameters[0];
+      setSelectedParameter(preferred);
+    }
+  }, [allParameters, selectedParameter]);
+
+  useEffect(() => {
+    if (allSamplingPoints.length > 0 && selectedSamplingPoints.length === 0) {
+      const matchingPoints = allTrendRows
+        .filter((r) => !selectedParameter || r.parameterName === selectedParameter)
+        .map((r) => r.samplingPoint);
+      const uniqueMatched = Array.from(new Set(matchingPoints));
+      if (uniqueMatched.length > 0) {
+        setSelectedSamplingPoints(uniqueMatched.slice(0, 3));
+      } else {
+        setSelectedSamplingPoints([allSamplingPoints[0]]);
+      }
+    }
+  }, [allSamplingPoints, allTrendRows, selectedParameter, selectedSamplingPoints.length]);
+
+  useEffect(() => {
+    if (!hasInitializedDates && allTrendRows.length > 0) {
+      setStartDate(dbDateBounds.min);
+      setEndDate(dbDateBounds.max);
+      setHasInitializedDates(true);
+    }
+  }, [hasInitializedDates, allTrendRows.length, dbDateBounds]);
+
+  const handleDateAxisModeChange = (mode: DateAxisMode) => {
+    setDateAxisMode(mode);
+    if (allTrendRows.length > 0) {
+      const dates = allTrendRows.map((r) => getRowDate(r, mode)).sort();
+      setStartDate(dates[0]);
+      setEndDate(dates[dates.length - 1]);
+    }
+    setCurrentPage(1);
+  };
+
+  // Toggle sampling point selection
+  const toggleSamplingPoint = (sp: string) => {
+    setSelectedSamplingPoints((prev) =>
+      prev.includes(sp) ? prev.filter((item) => item !== sp) : [...prev, sp]
+    );
+    setCurrentPage(1);
+  };
+
+  // Filtered rows (before unit guard)
+  const preUnitFilteredRows = useMemo(() => {
+    return allTrendRows.filter((r) => {
+      if (selectedParameter && r.parameterName !== selectedParameter) return false;
+      if (selectedSamplingPoints.length > 0 && !selectedSamplingPoints.includes(r.samplingPoint)) {
+        return false;
+      }
+      if (selectedSamplingPoints.length === 0) return false;
+      const activeDate = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
+      if (startDate && activeDate < startDate) return false;
+      if (endDate && activeDate > endDate) return false;
+      if (jobTypeFilter !== 'ALL' && r.jobType !== jobTypeFilter) return false;
+      if (methodFilter !== 'ALL' && r.method !== methodFilter) return false;
+      return true;
+    });
+  }, [
+    allTrendRows,
+    selectedParameter,
+    selectedSamplingPoints,
+    dateAxisMode,
+    startDate,
+    endDate,
+    jobTypeFilter,
+    methodFilter,
+  ]);
+
+  // Distinct units present for the currently filtered dataset
+  const distinctUnits = useMemo(() => {
+    const s = new Set<string>();
+    preUnitFilteredRows.forEach((r) => {
+      if (r.unit) s.add(r.unit);
+    });
+    return Array.from(s);
+  }, [preUnitFilteredRows]);
+
+  useEffect(() => {
+    if (distinctUnits.length > 1) {
+      if (selectedUnit === 'ALL' || !distinctUnits.includes(selectedUnit)) {
+        setSelectedUnit(distinctUnits[0]);
+      }
+    } else {
+      setSelectedUnit('ALL');
+    }
+  }, [distinctUnits, selectedUnit]);
+
+  const activeUnit = useMemo(() => {
+    if (distinctUnits.length === 0) return '';
+    if (distinctUnits.length === 1) return distinctUnits[0];
+    return selectedUnit !== 'ALL' ? selectedUnit : distinctUnits[0];
+  }, [distinctUnits, selectedUnit]);
+
+  const filteredRows = useMemo(() => {
+    if (distinctUnits.length <= 1 || selectedUnit === 'ALL') {
+      return preUnitFilteredRows;
+    }
+    return preUnitFilteredRows.filter((r) => r.unit === selectedUnit);
+  }, [preUnitFilteredRows, distinctUnits.length, selectedUnit]);
+
+  // Build Recharts multi-series dataset (sorted chronologically by active date axis)
+  const { chartData, seriesPoints, commonMaxSpec } = useMemo(() => {
+    const chrono = [...filteredRows].sort((a, b) => {
+      const da = dateAxisMode === 'analysis' ? `${a.analysisDate}T${a.analysisTime}` : `${a.sampleDate}T${a.sampleTime}`;
+      const db = dateAxisMode === 'analysis' ? `${b.analysisDate}T${b.analysisTime}` : `${b.sampleDate}T${b.sampleTime}`;
+      return da.localeCompare(db);
+    });
+
+    if (chrono.length === 0) {
+      return { chartData: [], seriesPoints: [], commonMaxSpec: undefined };
+    }
+
+    const countPerPointDate = new Map<string, number>();
+    let hasMultipleSameDay = false;
+    for (const r of chrono) {
+      const d = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
+      const k = `${r.samplingPoint}__${d}`;
+      const nextCount = (countPerPointDate.get(k) || 0) + 1;
+      countPerPointDate.set(k, nextCount);
+      if (nextCount > 1) hasMultipleSameDay = true;
+    }
+
+    const bucketMap = new Map<
+      string,
+      {
+        xLabel: string;
+        sortKey: string;
+        values: Record<string, number>;
+        meta: Record<string, ChartTooltipMeta>;
+      }
+    >();
+
+    chrono.forEach((r) => {
+      const activeDate = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
+      const activeTime = dateAxisMode === 'analysis' ? r.analysisTime : r.sampleTime;
+      const bucketKey = hasMultipleSameDay ? `${activeDate} ${activeTime}` : activeDate;
+
+      if (!bucketMap.has(bucketKey)) {
+        bucketMap.set(bucketKey, {
+          xLabel: bucketKey,
+          sortKey: `${activeDate}T${activeTime}`,
+          values: {},
+          meta: {},
+        });
+      }
+
+      const bucket = bucketMap.get(bucketKey)!;
+      bucket.values[r.samplingPoint] = r.value;
+      bucket.meta[r.samplingPoint] = {
+        samplingPoint: r.samplingPoint,
+        sampleDate: r.sampleDate,
+        sampleTime: r.sampleTime,
+        analysisDate: r.analysisDate,
+        analysisTime: r.analysisTime,
+        sampleId: r.sampleId,
+        sampleTypeDisplay: r.sampleTypeDisplay,
+        parameterName: r.parameterName,
+        value: r.value,
+        unit: r.unit,
+        method: r.method,
+        jobType: r.jobType,
+        testedBy: r.testedBy,
+        status: r.status,
+      };
+    });
+
+    const formatted = Array.from(bucketMap.values())
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map((b) => {
+        const flat: Record<string, unknown> = {
+          xLabel: b.xLabel,
+          __meta: b.meta,
+        };
+        Object.entries(b.values).forEach(([sp, val]) => {
+          flat[sp] = val;
+        });
+        return flat;
+      });
+
+    const activeSeries = Array.from(new Set(chrono.map((r) => r.samplingPoint)));
+    const specRow = chrono.find((r) => r.maxSpec !== undefined);
+
+    return {
+      chartData: formatted,
+      seriesPoints: activeSeries,
+      commonMaxSpec: specRow?.maxSpec,
+    };
+  }, [filteredRows, dateAxisMode]);
+
+  // Table search & sorting
+  const tableRows = useMemo(() => {
+    const searched = tableSearch.trim()
+      ? filteredRows.filter((r) => {
+          const q = tableSearch.toLowerCase();
+          return (
+            r.samplingPoint.toLowerCase().includes(q) ||
+            r.sampleId.toLowerCase().includes(q) ||
+            r.sampleTypeDisplay.toLowerCase().includes(q) ||
+            r.testedBy.toLowerCase().includes(q) ||
+            r.parameterName.toLowerCase().includes(q) ||
+            r.method.toLowerCase().includes(q) ||
+            r.remarks.toLowerCase().includes(q) ||
+            r.parameterNotes.toLowerCase().includes(q) ||
+            r.jobType.toLowerCase().includes(q)
+          );
+        })
+      : filteredRows;
+
+    const sorted = [...searched].sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'date') {
+        const da = dateAxisMode === 'analysis' ? `${a.analysisDate}T${a.analysisTime}` : `${a.sampleDate}T${a.sampleTime}`;
+        const db = dateAxisMode === 'analysis' ? `${b.analysisDate}T${b.analysisTime}` : `${b.sampleDate}T${b.sampleTime}`;
+        cmp = da.localeCompare(db);
+      } else if (sortField === 'samplingPoint') {
+        cmp = a.samplingPoint.localeCompare(b.samplingPoint);
+      } else if (sortField === 'value') {
+        cmp = a.value - b.value;
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+
+    return sorted;
+  }, [filteredRows, tableSearch, sortField, sortDir, dateAxisMode]);
+
+  const totalPages = Math.max(1, Math.ceil(tableRows.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return tableRows.slice(start, start + pageSize);
+  }, [tableRows, safePage, pageSize]);
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir(field === 'date' ? 'desc' : 'asc');
+    }
+    setCurrentPage(1);
+  };
+
+  // Export CSV following current filters
+  const handleExportCSV = () => {
+    const headers = [
+      'Sampling Date',
+      'Sampling Time',
+      'Analysis Date',
+      'Analysis Time',
+      'Sampling Point',
+      'Sample ID',
+      'Sample Type',
+      'Parameter',
+      'Metode',
+      'Unit',
+      'Hasil Analisis',
+      'Status QC',
+      'Analyst / Operator',
+      'Kategori Pekerjaan',
+      'Catatan Parameter',
+      'Keterangan Sampel',
+    ];
+
+    const escapeCsv = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+
+    const lines = tableRows.map((r: UnifiedLabTrendRow) =>
+      [
+        escapeCsv(r.sampleDate),
+        escapeCsv(r.sampleTime),
+        escapeCsv(r.analysisDate),
+        escapeCsv(r.analysisTime),
+        escapeCsv(r.samplingPoint),
+        escapeCsv(r.sampleId),
+        escapeCsv(r.sampleTypeDisplay),
+        escapeCsv(r.parameterName),
+        escapeCsv(r.method),
+        escapeCsv(r.unit),
+        r.value,
+        escapeCsv(r.status),
+        escapeCsv(r.testedBy),
+        escapeCsv(r.jobType),
+        escapeCsv(r.parameterNotes || ''),
+        escapeCsv(
+          r.remarks ||
+            (r.additionalJobType
+              ? `${r.additionalJobType}${r.analysisPurpose ? ` - ${r.analysisPurpose}` : ''}`
+              : '')
+        ),
+      ].join(',')
+    );
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...lines].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeParam = (selectedParameter || 'all').replace(/[^a-zA-Z0-9_-]/g, '_');
+    link.href = url;
+    link.download = `WorkHub_Trending_${safeParam}_${startDate}_to_${endDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Export Excel (.xlsx) following current filters
+  const handleExportExcel = () => {
+    const metaRows: (string | number)[][] = [
+      ['WORKHUB - LAPORAN TRENDING ANALISIS LABORATORIUM'],
+      ['Parameter Analisis', selectedParameter || '-'],
+      ['Unit Pengukuran', activeUnit || '-'],
+      ['Sampling Point Dipilih', selectedSamplingPoints.join(', ') || '-'],
+      [
+        'Sumbu Tanggal Filter',
+        dateAxisMode === 'analysis' ? 'Analysis Date (Analisis Lab)' : 'Sampling Date (Pengambilan)',
+      ],
+      ['Rentang Tanggal', `${startDate || '-'} s/d ${endDate || '-'}`],
+      [
+        'Kategori Pekerjaan',
+        jobTypeFilter === 'ALL' ? 'Semua (Daily Routine & Additional Job)' : jobTypeFilter,
+      ],
+      ['Diekspor Pada', new Date().toLocaleString('id-ID')],
+      [],
+      [
+        'Sampling Date',
+        'Sampling Time',
+        'Analysis Date',
+        'Analysis Time',
+        'Sampling Point',
+        'Sample ID',
+        'Sample Type',
+        'Parameter',
+        'Metode',
+        'Unit',
+        'Hasil Analisis',
+        'Status QC',
+        'Analyst / Operator',
+        'Kategori Pekerjaan',
+        'Catatan Parameter',
+        'Keterangan Sampel',
+      ],
+    ];
+
+    const dataRows = tableRows.map((r) => [
+      r.sampleDate,
+      r.sampleTime,
+      r.analysisDate,
+      r.analysisTime,
+      r.samplingPoint,
+      r.sampleId,
+      r.sampleTypeDisplay,
+      r.parameterName,
+      r.method,
+      r.unit,
+      r.value,
+      r.status,
+      r.testedBy,
+      r.jobType,
+      r.parameterNotes || '-',
+      r.remarks ||
+        (r.additionalJobType
+          ? `${r.additionalJobType}${r.analysisPurpose ? ` - ${r.analysisPurpose}` : ''}`
+          : '-'),
+    ]);
+
+    const worksheet = XLSX.utils.aoa_to_sheet([...metaRows, ...dataRows]);
+    worksheet['!cols'] = [
+      { wch: 14 }, // Sampling Date
+      { wch: 10 }, // Sampling Time
+      { wch: 14 }, // Analysis Date
+      { wch: 10 }, // Analysis Time
+      { wch: 30 }, // Sampling Point
+      { wch: 18 }, // Sample ID
+      { wch: 16 }, // Sample Type
+      { wch: 24 }, // Parameter
+      { wch: 16 }, // Metode
+      { wch: 10 }, // Unit
+      { wch: 15 }, // Hasil Analisis
+      { wch: 13 }, // Status QC
+      { wch: 20 }, // Analyst
+      { wch: 18 }, // Kategori Pekerjaan
+      { wch: 26 }, // Catatan Parameter
+      { wch: 32 }, // Keterangan Sampel
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Trending Lab');
+
+    const safeParam = (selectedParameter || 'all').replace(/[^a-zA-Z0-9_-]/g, '_');
+    XLSX.writeFile(
+      workbook,
+      `WorkHub_Trending_${safeParam}_${startDate || 'all'}_to_${endDate || 'all'}.xlsx`
+    );
+  };
+
+  // Custom Recharts Tooltip showing complete metadata per series
+  const renderCustomTooltip = ({
+    active,
+    payload,
+    label,
+  }: {
+    active?: boolean;
+    payload?: ReadonlyArray<{
+      name?: string | number;
+      color?: string;
+      value?: unknown;
+      payload?: unknown;
+    }>;
+    label?: string | number;
+  }) => {
+    if (!active || !payload || payload.length === 0) return null;
+    const rawPoint = (payload[0]?.payload as Record<string, unknown> | undefined) || {};
+    const metaMap = (rawPoint.__meta as Record<string, ChartTooltipMeta> | undefined) || {};
+
+    return (
+      <div className="rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-xl text-xs text-slate-100 max-w-sm space-y-2">
+        <div className="border-b border-slate-700/80 pb-1.5 font-mono text-[11px] font-bold text-teal-400">
+          {dateAxisMode === 'analysis' ? 'Analysis Date' : 'Sampling Date'}: {String(label ?? '')}
+        </div>
+        {payload.map((entry, i) => {
+          const spName = String(entry.name || '');
+          const meta = metaMap[spName];
+          const displayValue =
+            meta?.value ?? (entry.value !== undefined && entry.value !== null ? String(entry.value) : '');
+          return (
+            <div key={i} className="space-y-0.5 border-b last:border-b-0 border-slate-800 pb-1.5 last:pb-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-bold text-white">
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: entry.color || '#14b8a6' }}
+                  />
+                  {meta?.samplingPoint || spName}
+                </span>
+                <span className="font-mono font-extrabold text-teal-300">
+                  {displayValue} {meta?.unit || activeUnit}
+                </span>
+              </div>
+              {meta && (
+                <div className="pl-4 text-[10px] text-slate-300 space-y-0.5 font-mono">
+                  <div>
+                    Sample ID: <span className="text-white">{meta.sampleId}</span> ·{' '}
+                    <span className="text-teal-200 font-sans">{meta.sampleTypeDisplay}</span>
+                  </div>
+                  <div>
+                    Sampling: <span className="text-white">{meta.sampleDate} {meta.sampleTime}</span>
+                  </div>
+                  <div>
+                    Analisis: <span className="text-white">{meta.analysisDate} {meta.analysisTime}</span>
+                  </div>
+                  <div>
+                    Parameter: <span className="text-white font-sans">{meta.parameterName}</span> ({meta.method})
+                  </div>
+                  <div>
+                    Analis: <span className="text-white font-sans">{meta.testedBy}</span> ·{' '}
+                    <span className="text-cyan-300 font-sans">{meta.jobType}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const visibleSamplingPointOptions = useMemo(() => {
+    if (!pointSearch.trim()) return allSamplingPoints;
+    const q = pointSearch.toLowerCase();
+    return allSamplingPoints.filter((sp) => sp.toLowerCase().includes(q));
+  }, [allSamplingPoints, pointSearch]);
+
+  return (
+    <div className="space-y-5">
+      {/* Filter Card */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-teal-500" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Filter Trending Analisis Laboratorium
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Pilih 1 Sampling Point untuk grafik khusus atau beberapa Sampling Point untuk perbandingan tren.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={tableRows.length === 0}
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Export Excel</span>
+            </button>
+            <button
+              type="button"
+              disabled={tableRows.length === 0}
+              onClick={handleExportCSV}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 1: Parameter, Date Axis Mode, Date Range, Job Type, Method */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Parameter Analisis
+            </label>
+            <select
+              value={selectedParameter}
+              onChange={(e) => {
+                setSelectedParameter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            >
+              {allParameters.length === 0 && <option value="">Belum ada parameter</option>}
+              {allParameters.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Sumbu Tanggal (X-Axis)
+            </label>
+            <select
+              value={dateAxisMode}
+              onChange={(e) => handleDateAxisModeChange(e.target.value as DateAxisMode)}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-teal-700 dark:text-teal-300 focus:border-teal-500 focus:outline-none"
+            >
+              <option value="sampling">Sampling Date (Default)</option>
+              <option value="analysis">Analysis Date (Lab)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tanggal Mulai
+            </label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tanggal Akhir
+            </label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Jenis Pekerjaan
+            </label>
+            <select
+              value={jobTypeFilter}
+              onChange={(e) => {
+                setJobTypeFilter(e.target.value as 'ALL' | LabJobType);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            >
+              <option value="ALL">All (Daily + Additional)</option>
+              <option value="Daily Routine">Daily Routine</option>
+              <option value="Additional Job">Additional Job</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Metode Analisis
+            </label>
+            <select
+              value={methodFilter}
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            >
+              <option value="ALL">Semua Metode</option>
+              {allMethods.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Date Quick Presets */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-slate-500 font-medium mr-1">Rentang cepat:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setStartDate(offsetLocalYMD(-7));
+                setEndDate(getTodayLocalYMD());
+                setCurrentPage(1);
+              }}
+              className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            >
+              7 Hari Terakhir
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStartDate(offsetLocalYMD(-30));
+                setEndDate(getTodayLocalYMD());
+                setCurrentPage(1);
+              }}
+              className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            >
+              30 Hari Terakhir
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStartDate(dbDateBounds.min);
+                setEndDate(dbDateBounds.max);
+                setCurrentPage(1);
+              }}
+              className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-teal-700 dark:text-teal-300 font-semibold"
+            >
+              Semua Data ({dbDateBounds.min} s/d {dbDateBounds.max})
+            </button>
+          </div>
+
+          {distinctUnits.length > 1 && (
+            <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>Terdapat beberapa unit ({distinctUnits.join(', ')}). Pilih unit untuk sumbu Y:</span>
+              <select
+                value={selectedUnit}
+                onChange={(e) => setSelectedUnit(e.target.value)}
+                className="rounded border border-amber-500/40 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[11px] font-mono font-bold"
+              >
+                {distinctUnits.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* Multi-select Sampling Points */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                Sampling Point ({selectedSamplingPoints.length} dipilih):
+              </span>
+              <span className="rounded bg-teal-500/10 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
+                {selectedSamplingPoints.length === 1
+                  ? 'Mode Grafik Khusus 1 Sampling Point'
+                  : selectedSamplingPoints.length > 1
+                  ? `Mode Grafik Perbandingan (${selectedSamplingPoints.length} Point)`
+                  : 'Pilih minimal 1 Sampling Point'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={pointSearch}
+                onChange={(e) => setPointSearch(e.target.value)}
+                placeholder="Filter nama sampling point..."
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-200 focus:border-teal-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSamplingPoints(allSamplingPoints);
+                  setCurrentPage(1);
+                }}
+                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Pilih Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSamplingPoints([]);
+                  setCurrentPage(1);
+                }}
+                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Kosongkan
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
+            {visibleSamplingPointOptions.map((sp) => {
+              const checked = selectedSamplingPoints.includes(sp);
+              const colorIdx = selectedSamplingPoints.indexOf(sp);
+              const chipColor =
+                checked && colorIdx >= 0
+                  ? SERIES_COLORS[colorIdx % SERIES_COLORS.length]
+                  : undefined;
+
+              return (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => toggleSamplingPoint(sp)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-all ${
+                    checked
+                      ? 'border-teal-500/50 bg-teal-500/10 text-slate-900 dark:text-white font-semibold shadow-2xs'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
+                      checked ? 'border-transparent text-white' : 'border-slate-300 dark:border-slate-600'
+                    }`}
+                    style={chipColor ? { backgroundColor: chipColor } : undefined}
+                  >
+                    {checked && <Check className="h-2.5 w-2.5" />}
+                  </span>
+                  <span>{sp}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Chart Card */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-start gap-2.5">
+            <TrendingUp className="h-5 w-5 text-teal-500 mt-0.5 shrink-0" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                {selectedParameter || 'Parameter Analisis'}{' '}
+                {activeUnit ? <span className="text-teal-600 dark:text-teal-400 font-mono">({activeUnit})</span> : ''}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Sumbu {dateAxisMode === 'analysis' ? 'Analysis Date' : 'Sampling Date'}:{' '}
+                <strong className="font-mono">{startDate || '-'}</strong> s/d{' '}
+                <strong className="font-mono">{endDate || '-'}</strong> ·{' '}
+                {seriesPoints.length <= 1
+                  ? `Sampling Point: ${seriesPoints[0] || selectedSamplingPoints[0] || '-'}`
+                  : `Perbandingan ${seriesPoints.length} Sampling Point`} ·{' '}
+                <span className="font-mono">{filteredRows.length} titik data</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {chartData.length === 0 ? (
+          <div className="flex h-64 flex-col items-center justify-center text-center text-xs text-slate-400">
+            <TrendingUp className="h-8 w-8 text-slate-300 dark:text-slate-700 mb-2" />
+            <p className="font-medium text-slate-600 dark:text-slate-300">
+              Tidak ada data tren untuk kombinasi filter saat ini.
+            </p>
+            <p className="text-[11px] mt-1">
+              Pastikan Sampling Point, Parameter, dan Rentang Tanggal sudah sesuai.
+            </p>
+          </div>
+        ) : (
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 12, right: 20, left: 4, bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#64748b" opacity={0.18} vertical={false} />
+                <XAxis
+                  dataKey="xLabel"
+                  stroke="#94a3b8"
+                  fontSize={11}
+                  tickLine={false}
+                  minTickGap={16}
+                />
+                <YAxis
+                  stroke="#94a3b8"
+                  fontSize={11}
+                  tickLine={false}
+                  width={56}
+                  tickFormatter={(val) => `${val}`}
+                  label={
+                    activeUnit
+                      ? {
+                          value: activeUnit,
+                          angle: -90,
+                          position: 'insideLeft',
+                          fill: '#94a3b8',
+                          fontSize: 11,
+                        }
+                      : undefined
+                  }
+                />
+                <Tooltip content={renderCustomTooltip} />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
+
+                {commonMaxSpec !== undefined && (
+                  <ReferenceLine
+                    y={commonMaxSpec}
+                    stroke="#ef4444"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: `Max Spec (${commonMaxSpec} ${activeUnit})`,
+                      fill: '#ef4444',
+                      fontSize: 10,
+                      position: 'insideTopRight',
+                    }}
+                  />
+                )}
+
+                {seriesPoints.map((spName, idx) => {
+                  const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+                  return (
+                    <Line
+                      key={spName}
+                      type="monotone"
+                      dataKey={spName}
+                      name={spName}
+                      stroke={color}
+                      strokeWidth={2.5}
+                      connectNulls={true}
+                      dot={{ r: 4, fill: color, strokeWidth: 1.5, stroke: '#ffffff' }}
+                      activeDot={{ r: 6 }}
+                    />
+                  );
+                })}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+
+      {/* Trending Data Table */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Tabel Data Hasil Analisis Trending ({tableRows.length} Baris)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Klik judul kolom Tanggal, Sampling Point, atau Hasil Analisis untuk mengurutkan data.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={tableSearch}
+                onChange={(e) => {
+                  setTableSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Cari Sample ID, jenis, analis..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200"
+            >
+              <option value={10}>10 / hal</option>
+              <option value={25}>25 / hal</option>
+              <option value={50}>50 / hal</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="py-3 px-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('date')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white uppercase"
+                  >
+                    <span>Sampling Date</span>
+                    <ArrowUpDown className={`h-3 w-3 ${sortField === 'date' ? 'text-teal-500' : ''}`} />
+                  </button>
+                </th>
+                <th className="py-3 px-4">Analysis Date</th>
+                <th className="py-3 px-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('samplingPoint')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white uppercase"
+                  >
+                    <span>Sampling Point</span>
+                    <ArrowUpDown
+                      className={`h-3 w-3 ${sortField === 'samplingPoint' ? 'text-teal-500' : ''}`}
+                    />
+                  </button>
+                </th>
+                <th className="py-3 px-4">Sample ID</th>
+                <th className="py-3 px-4">Sample Type</th>
+                <th className="py-3 px-4">Parameter</th>
+                <th className="py-3 px-4">Metode</th>
+                <th className="py-3 px-4">Unit</th>
+                <th className="py-3 px-4 text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('value')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white uppercase"
+                  >
+                    <span>Hasil Analisis</span>
+                    <ArrowUpDown className={`h-3 w-3 ${sortField === 'value' ? 'text-teal-500' : ''}`} />
+                  </button>
+                </th>
+                <th className="py-3 px-4">Analyst</th>
+                <th className="py-3 px-4">Kategori</th>
+                <th className="py-3 px-4">Keterangan</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {paginatedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="py-10 text-center text-slate-400">
+                    Tidak ada data hasil analisis yang sesuai dengan filter.
+                  </td>
+                </tr>
+              ) : (
+                paginatedRows.map((row) => (
+                  <tr
+                    key={row.uniqueKey}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <td className="py-3 px-4 font-mono whitespace-nowrap">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">
+                        {row.sampleDate}
+                      </div>
+                      <div className="text-[10px] text-slate-400">{row.sampleTime}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono whitespace-nowrap">
+                      <div className="text-slate-700 dark:text-slate-300">{row.analysisDate}</div>
+                      <div className="text-[10px] text-slate-400">{row.analysisTime}</div>
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200">
+                      {row.samplingPoint}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-teal-600 dark:text-teal-400 whitespace-nowrap">
+                      {row.sampleId}
+                    </td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      {row.sampleTypeDisplay}
+                    </td>
+                    <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      {row.parameterName}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {row.method}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {row.unit}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                      <span
+                        className={
+                          row.status === 'Out of Spec'
+                            ? 'text-rose-500'
+                            : 'text-slate-900 dark:text-white'
+                        }
+                      >
+                        {row.value}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      {row.testedBy}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                          row.jobType === 'Additional Job'
+                            ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                            : 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                        }`}
+                      >
+                        {row.jobType}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      {row.parameterNotes ||
+                        row.remarks ||
+                        (row.additionalJobType
+                          ? `${row.additionalJobType}${row.analysisPurpose ? ` — ${row.analysisPurpose}` : ''}`
+                          : '-')}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {tableRows.length > pageSize && (
+          <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-500">
+            <span>
+              Menampilkan {(safePage - 1) * pageSize + 1} -{' '}
+              {Math.min(safePage * pageSize, tableRows.length)} dari {tableRows.length} data
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>Prev</span>
+              </button>
+              <span className="px-2 font-mono font-semibold text-slate-700 dark:text-slate-300">
+                Hal {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+              >
+                <span>Next</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

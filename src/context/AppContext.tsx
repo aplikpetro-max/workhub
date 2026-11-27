@@ -4,6 +4,7 @@ import {
   FollowUpRecord,
   LabMonitoringRecord,
   SamplingPointGroup,
+  LabTemplate,
   EquipmentRecord,
   HSEObservationRecord,
   MeetingRecord,
@@ -60,6 +61,7 @@ interface AppContextType {
   followUps: FollowUpRecord[];
   labRecords: LabMonitoringRecord[];
   samplingPoints: SamplingPointGroup[];
+  labTemplates: LabTemplate[];
   equipment: EquipmentRecord[];
   hse: HSEObservationRecord[];
   meetings: MeetingRecord[];
@@ -88,6 +90,9 @@ interface AppContextType {
 
   saveSamplingPoint: (point: SamplingPointGroup) => Promise<void>;
   deleteSamplingPoint: (id: string) => Promise<void>;
+
+  saveLabTemplate: (template: LabTemplate) => Promise<void>;
+  deleteLabTemplate: (id: string) => Promise<void>;
 
   saveEquipment: (rec: EquipmentRecord) => Promise<void>;
   deleteEquipment: (id: string) => Promise<void>;
@@ -131,6 +136,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [followUps, setFollowUps] = useState<FollowUpRecord[]>([]);
   const [labRecords, setLabRecords] = useState<LabMonitoringRecord[]>([]);
   const [samplingPoints, setSamplingPoints] = useState<SamplingPointGroup[]>([]);
+  const [labTemplates, setLabTemplates] = useState<LabTemplate[]>([]);
   const [equipment, setEquipment] = useState<EquipmentRecord[]>([]);
   const [hse, setHse] = useState<HSEObservationRecord[]>([]);
   const [meetings, setMeetings] = useState<MeetingRecord[]>([]);
@@ -260,6 +266,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         fuList,
         labList,
         pointList,
+        templateList,
         eqList,
         hseList,
         mtgList,
@@ -270,6 +277,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         dbService.getAllFollowUps(),
         dbService.getAllLabRecords(),
         dbService.getAllSamplingPoints(),
+        dbService.getAllLabTemplates(),
         dbService.getAllEquipment(),
         dbService.getAllHSE(),
         dbService.getAllMeetings(),
@@ -281,6 +289,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setFollowUps(fuList);
       setLabRecords(labList);
       setSamplingPoints(pointList);
+      setLabTemplates(templateList);
       setEquipment(eqList);
       setHse(hseList);
       setMeetings(mtgList);
@@ -359,6 +368,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
   const deleteSamplingPoint = async (id: string) => {
     await dbService.deleteSamplingPoint(id);
+    await reloadData();
+  };
+
+  const saveLabTemplate = async (template: LabTemplate) => {
+    await dbService.saveLabTemplate(template);
+    await reloadData();
+  };
+  const deleteLabTemplate = async (id: string) => {
+    await dbService.deleteLabTemplate(id);
     await reloadData();
   };
 
@@ -446,6 +464,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         followUps,
         labRecords,
         samplingPoints,
+        labTemplates,
         equipment,
         hse,
         meetings,
@@ -468,6 +487,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteLabRecord,
         saveSamplingPoint,
         deleteSamplingPoint,
+        saveLabTemplate,
+        deleteLabTemplate,
         saveEquipment,
         deleteEquipment,
         saveHSE,

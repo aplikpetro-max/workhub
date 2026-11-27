@@ -4,6 +4,7 @@ import {
   FollowUpRecord,
   LabMonitoringRecord,
   SamplingPointGroup,
+  LabTemplate,
   EquipmentRecord,
   HSEObservationRecord,
   MeetingRecord,
@@ -23,7 +24,7 @@ import {
 } from './sampleData';
 
 const DB_NAME = 'WorkHub_DB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -52,6 +53,11 @@ export async function getDB(): Promise<IDBPDatabase> {
           const spStore = db.createObjectStore('samplingPoints', { keyPath: 'id' });
           spStore.createIndex('by-sample-date', 'sampleDate');
           spStore.createIndex('by-category', 'category');
+        }
+        if (!db.objectStoreNames.contains('labTemplates')) {
+          const tplStore = db.createObjectStore('labTemplates', { keyPath: 'id' });
+          tplStore.createIndex('by-sampling-point', 'samplingPoint');
+          tplStore.createIndex('by-job-type', 'jobType');
         }
         if (!db.objectStoreNames.contains('equipment')) {
           const eqStore = db.createObjectStore('equipment', { keyPath: 'id' });
@@ -248,27 +254,60 @@ export async function saveSamplingPoint(point: SamplingPointGroup): Promise<void
   const db = await getDB();
   await db.put('samplingPoints', point);
 
-  // Sync individual parameters into labRecords for unified compatibility with charts, dashboard, and reports
-  for (const p of point.parameters) {
-    const paramKey = p.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
-    const paramRecordId = `LAB-${point.id}-${paramKey}`;
+  // Remove previously synced labRecords for this samplingPointId so edits/deletions/unanalyzed changes stay consistent
+  const allLabs = await db.getAll('labRecords');
+  for (const l of allLabs) {
+    if (l.samplingPointId === point.id) {
+      await db.delete('labRecords', l.id);
+    }
+  }
+
+  // Sync only analyzed numeric parameters into labRecords for dashboard, notifications, and unified trending compatibility
+  for (let idx = 0; idx < point.parameters.length; idx++) {
+    const p = point.parameters[idx];
+    if (
+      p.notAnalyzed ||
+      p.status === 'Not Analyzed' ||
+      p.value === null ||
+      p.value === undefined ||
+      Number.isNaN(Number(p.value))
+    ) {
+      continue;
+    }
+
+    const safeParamId = p.id
+      ? p.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16)
+      : `P${idx}`;
+    const paramRecordId = `LAB-${point.id}-${safeParamId}`;
+
     await db.put('labRecords', {
       id: paramRecordId,
       samplingPointId: point.id,
+      sampleId: point.sampleId,
+      sampleType: point.sampleType,
+      otherSampleType: point.otherSampleType,
       sampleDate: point.sampleDate,
       sampleTime: point.sampleTime,
+      analysisDate: point.analysisDate,
+      analysisTime: point.analysisTime,
       samplingPoint: point.samplingPoint,
       wellOrUnit: point.wellOrUnit,
       category: point.category,
+      jobType: point.jobType || 'Daily Routine',
       parameterName: p.name,
-      value: p.value,
+      method: p.method,
+      value: Number(p.value),
       unit: p.unit,
       minSpec: p.minSpec,
       maxSpec: p.maxSpec,
-      status: p.status,
+      status: p.status === 'Warning' || p.status === 'Out of Spec' ? p.status : 'In Spec',
       testedBy: point.testedBy,
       shift: point.shift,
       remarks: point.remarks,
+      parameterNotes: p.remarks,
+      additionalJobType: point.additionalJobType,
+      analysisPurpose: point.analysisPurpose,
+      requester: point.requester,
       createdAt: point.createdAt,
     });
   }
@@ -285,6 +324,47 @@ export async function deleteSamplingPoint(id: string): Promise<void> {
       await db.delete('labRecords', l.id);
     }
   }
+}
+
+// LAB ANALYSIS TEMPLATES CRUD
+export async function getAllLabTemplates(): Promise<LabTemplate[]> {
+  const db = await getDB();
+  const list = await db.getAll('labTemplates');
+  return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function saveLabTemplate(template: LabTemplate): Promise<void> {
+  const db = await getDB();
+  const allTemplates = await db.getAll('labTemplates');
+
+  // If marked as default for its samplingPoint + sampleType + jobType, clear default flag on matching sibling templates
+  if (template.isDefaultForSamplingPoint) {
+    const normalizedTarget = template.samplingPoint.trim().toLowerCase();
+    const targetType = template.sampleType || template.category;
+    for (const existing of allTemplates) {
+      const existingType = existing.sampleType || existing.category;
+      if (
+        existing.id !== template.id &&
+        existing.isDefaultForSamplingPoint &&
+        existing.jobType === template.jobType &&
+        existing.samplingPoint.trim().toLowerCase() === normalizedTarget &&
+        existingType === targetType
+      ) {
+        await db.put('labTemplates', {
+          ...existing,
+          isDefaultForSamplingPoint: false,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
+  await db.put('labTemplates', template);
+}
+
+export async function deleteLabTemplate(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('labTemplates', id);
 }
 
 // EQUIPMENT CRUD
@@ -374,11 +454,12 @@ export async function saveUserProfile(profile: UserProfile): Promise<void> {
 // EXPORT / IMPORT DATABASE (BACKUP & RESTORE)
 export async function exportDatabaseBackup(): Promise<string> {
   const db = await getDB();
-  const [activities, followUps, labRecords, samplingPoints, equipment, hse, meetings, reports, profile] = await Promise.all([
+  const [activities, followUps, labRecords, samplingPoints, labTemplates, equipment, hse, meetings, reports, profile] = await Promise.all([
     db.getAll('activities'),
     db.getAll('followUps'),
     db.getAll('labRecords'),
     db.getAll('samplingPoints'),
+    db.getAll('labTemplates'),
     db.getAll('equipment'),
     db.getAll('hse'),
     db.getAll('meetings'),
@@ -388,13 +469,14 @@ export async function exportDatabaseBackup(): Promise<string> {
 
   const backupObject = {
     appName: 'WorkHub',
-    version: '2.0.0',
+    version: '2.1.0',
     exportedAt: new Date().toISOString(),
     data: {
       activities,
       followUps,
       labRecords,
       samplingPoints,
+      labTemplates,
       equipment,
       hse,
       meetings,
@@ -415,7 +497,7 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
 
     const db = await getDB();
     const tx = db.transaction(
-      ['activities', 'followUps', 'labRecords', 'samplingPoints', 'equipment', 'hse', 'meetings', 'reports', 'profile'],
+      ['activities', 'followUps', 'labRecords', 'samplingPoints', 'labTemplates', 'equipment', 'hse', 'meetings', 'reports', 'profile'],
       'readwrite'
     );
 
@@ -425,6 +507,7 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
       tx.objectStore('followUps').clear(),
       tx.objectStore('labRecords').clear(),
       tx.objectStore('samplingPoints').clear(),
+      tx.objectStore('labTemplates').clear(),
       tx.objectStore('equipment').clear(),
       tx.objectStore('hse').clear(),
       tx.objectStore('meetings').clear(),
@@ -443,6 +526,9 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
     }
     if (Array.isArray(parsed.data.samplingPoints)) {
       for (const item of parsed.data.samplingPoints) await tx.objectStore('samplingPoints').put(item);
+    }
+    if (Array.isArray(parsed.data.labTemplates)) {
+      for (const item of parsed.data.labTemplates) await tx.objectStore('labTemplates').put(item);
     }
     if (Array.isArray(parsed.data.equipment)) {
       for (const item of parsed.data.equipment) await tx.objectStore('equipment').put(item);
@@ -473,7 +559,7 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
 export async function resetDatabaseToDefault(): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(
-    ['activities', 'followUps', 'labRecords', 'samplingPoints', 'equipment', 'hse', 'meetings', 'reports', 'profile'],
+    ['activities', 'followUps', 'labRecords', 'samplingPoints', 'labTemplates', 'equipment', 'hse', 'meetings', 'reports', 'profile'],
     'readwrite'
   );
 
@@ -482,6 +568,7 @@ export async function resetDatabaseToDefault(): Promise<void> {
     tx.objectStore('followUps').clear(),
     tx.objectStore('labRecords').clear(),
     tx.objectStore('samplingPoints').clear(),
+    tx.objectStore('labTemplates').clear(),
     tx.objectStore('equipment').clear(),
     tx.objectStore('hse').clear(),
     tx.objectStore('meetings').clear(),
