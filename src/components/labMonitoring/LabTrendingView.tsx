@@ -21,6 +21,8 @@ import {
   Check,
   AlertTriangle,
   Filter,
+  Edit2,
+  RotateCcw,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useApp } from '../../context/AppContext';
@@ -860,6 +862,27 @@ export const LabTrendingView: React.FC = () => {
           selectedSamplingPoints.length - 2
         } lainnya)`;
 
+  const [customChartTitle, setCustomChartTitle] = useState<string | null>(null);
+  const [isEditingChartTitle, setIsEditingChartTitle] = useState<boolean>(false);
+  const [draftChartTitle, setDraftChartTitle] = useState<string>('');
+
+  const displayedChartTitle = customChartTitle || chartTitleSamplingPoints;
+
+  const startEditChartTitle = () => {
+    setDraftChartTitle(displayedChartTitle);
+    setIsEditingChartTitle(true);
+  };
+
+  const commitChartTitle = () => {
+    const trimmed = draftChartTitle.trim();
+    if (!trimmed || trimmed === chartTitleSamplingPoints) {
+      setCustomChartTitle(null);
+    } else {
+      setCustomChartTitle(trimmed);
+    }
+    setIsEditingChartTitle(false);
+  };
+
   return (
     <div className="space-y-5">
       {/* Filter Card */}
@@ -1218,11 +1241,64 @@ export const LabTrendingView: React.FC = () => {
       {/* Chart Card */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <TrendingUp className="h-5 w-5 text-teal-500 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              {chartTitleSamplingPoints}
-            </h3>
+            {isEditingChartTitle ? (
+              <div className="flex items-center gap-1.5 flex-1 max-w-md">
+                <input
+                  type="text"
+                  autoFocus
+                  value={draftChartTitle}
+                  onChange={(e) => setDraftChartTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitChartTitle();
+                    } else if (e.key === 'Escape') {
+                      setIsEditingChartTitle(false);
+                    }
+                  }}
+                  placeholder="Masukkan judul grafik..."
+                  className="w-full rounded-lg border border-teal-500 bg-white dark:bg-slate-800 px-2.5 py-1 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={commitChartTitle}
+                  className="rounded-lg bg-teal-600 hover:bg-teal-500 p-1.5 text-white shrink-0"
+                  title="Simpan judul"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h3
+                  onClick={startEditChartTitle}
+                  className="text-sm font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                  title="Klik untuk mengubah judul grafik"
+                >
+                  {displayedChartTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={startEditChartTitle}
+                  className="rounded p-1 text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                  title="Edit judul grafik"
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+                </button>
+                {customChartTitle && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomChartTitle(null)}
+                    className="rounded p-1 text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                    title="Kembalikan ke nama Sampling Point"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
