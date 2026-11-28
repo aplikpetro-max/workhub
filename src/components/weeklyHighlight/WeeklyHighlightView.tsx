@@ -41,6 +41,15 @@ function getMondayOfWeek(d: Date): Date {
   return copy;
 }
 
+function parseSummaryBullets(summary: string): string[] {
+  if (!summary || !summary.trim()) return [];
+  const lines = summary
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-•*]\s+/, '').trim())
+    .filter(Boolean);
+  return lines;
+}
+
 export const WeeklyHighlightView: React.FC = () => {
   const {
     activities,
@@ -79,7 +88,7 @@ export const WeeklyHighlightView: React.FC = () => {
 
   // Editable fields inside structured preview
   const [editedTitle, setEditedTitle] = useState('');
-  const [editedSummary, setEditedSummary] = useState('');
+  const [editedSummaryPoints, setEditedSummaryPoints] = useState<string[]>([]);
   const [editedAccomplishments, setEditedAccomplishments] = useState<string[]>([]);
   const [editedFindings, setEditedFindings] = useState<string[]>([]);
   const [editedIssues, setEditedIssues] = useState<string[]>([]);
@@ -186,7 +195,7 @@ export const WeeklyHighlightView: React.FC = () => {
 
     setCurrentReport(generated);
     setEditedTitle(generated.title);
-    setEditedSummary(generated.executiveSummary);
+    setEditedSummaryPoints(parseSummaryBullets(generated.executiveSummary));
     setEditedAccomplishments([...generated.keyAccomplishments]);
     setEditedFindings([...generated.importantFindings]);
     setEditedIssues([...generated.outstandingIssues]);
@@ -225,6 +234,7 @@ export const WeeklyHighlightView: React.FC = () => {
 
   // Sync edits back to current report
   const getCompiledReport = (status: 'Draft' | 'Finalized'): WeeklyReportRecord => {
+    const cleanSummaryPoints = editedSummaryPoints.map((s) => s.trim()).filter(Boolean);
     return {
       id: currentReport ? currentReport.id : `REP-${Date.now()}`,
       title: editedTitle,
@@ -234,7 +244,7 @@ export const WeeklyHighlightView: React.FC = () => {
       language: reportLang,
       author: userProfile?.name || 'Lead Specialist',
       status,
-      executiveSummary: editedSummary,
+      executiveSummary: cleanSummaryPoints.map((item) => `- ${item}`).join('\n'),
       keyAccomplishments: editedAccomplishments,
       importantFindings: editedFindings,
       outstandingIssues: editedIssues,
@@ -265,7 +275,7 @@ Periode: ${startDate} s/d ${endDate} | Format: ${format.toUpperCase()}
 Penulis: ${userProfile?.name}
 
 === 1. RINGKASAN EKSEKUTIF ===
-${editedSummary}
+${editedSummaryPoints.filter((s) => s.trim()).map((s) => `- ${s}`).join('\n')}
 
 === 2. PENCAPAIAN UTAMA ===
 ${editedAccomplishments.map((a, i) => `${i + 1}. ${a}`).join('\n')}
@@ -316,7 +326,9 @@ p, li { font-size: 11pt; }
 </div>
 <h2>${rep.title}</h2>
 <h3>1. Executive Summary</h3>
-<p>${rep.executiveSummary}</p>
+<ul>
+  ${parseSummaryBullets(rep.executiveSummary).map((item) => `<li>${item}</li>`).join('')}
+</ul>
 <h3>2. Key Accomplishments & Completed Activities</h3>
 <ul>
   ${rep.keyAccomplishments.map((item) => `<li>${item}</li>`).join('')}
@@ -661,17 +673,46 @@ p, li { font-size: 11pt; }
               />
             </div>
 
-            {/* Section 1: Executive Summary */}
+            {/* Section 1: Executive Summary (Bullet Points) */}
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
-                1. {reportLang === 'id' ? 'Ringkasan Operasional Eksekutif' : 'Executive Operational Summary'}
-              </h3>
-              <textarea
-                rows={4}
-                value={editedSummary}
-                onChange={(e) => setEditedSummary(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-3 text-xs text-slate-800 dark:text-slate-200 leading-relaxed focus:border-teal-500 focus:outline-none"
-              />
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                  1. {reportLang === 'id' ? 'Ringkasan Operasional Eksekutif' : 'Executive Operational Summary'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditedSummaryPoints([...editedSummaryPoints, ''])}
+                  className="text-[11px] text-teal-500 hover:underline"
+                >
+                  + Tambah Poin
+                </button>
+              </div>
+              <div className="space-y-2">
+                {editedSummaryPoints.map((item, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="font-mono text-sm font-bold text-teal-500 mt-1.5 leading-none">•</span>
+                    <textarea
+                      rows={2}
+                      value={item}
+                      onChange={(e) => {
+                        const next = [...editedSummaryPoints];
+                        next[idx] = e.target.value;
+                        setEditedSummaryPoints(next);
+                      }}
+                      className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-2.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed focus:border-teal-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditedSummaryPoints(editedSummaryPoints.filter((_, i) => i !== idx))
+                      }
+                      className="text-slate-400 hover:text-rose-500 mt-2 text-xs"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* Section 2: Key Accomplishments */}
@@ -855,7 +896,7 @@ p, li { font-size: 11pt; }
         onSelectReport={(rep) => {
           setCurrentReport(rep);
           setEditedTitle(rep.title);
-          setEditedSummary(rep.executiveSummary);
+          setEditedSummaryPoints(parseSummaryBullets(rep.executiveSummary));
           setEditedAccomplishments([...rep.keyAccomplishments]);
           setEditedFindings([...rep.importantFindings]);
           setEditedIssues([...rep.outstandingIssues]);

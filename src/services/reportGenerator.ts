@@ -88,51 +88,81 @@ export function generateReport(input: ReportGenerationInput): WeeklyReportRecord
     ? `Laporan Sorotan Operasional Mingguan (${startDate} s/d ${endDate})`
     : `Weekly Operational Highlight Report (${startDate} to ${endDate})`;
 
-  // Summary builder
-  let executiveSummary = '';
+  // Summary builder (bullet points)
+  const summaryPoints: string[] = [];
   const keyAccomplishments: string[] = [];
   const importantFindings: string[] = [];
   const outstandingIssues: string[] = [];
   const nextWeekPriorities: string[] = [];
 
-  // Compose Executive Summary
+  // Compose Executive Summary as concise bullet points
   if (isId) {
-    executiveSummary = `Selama periode operasional ${startDate} hingga ${endDate}, tercatat ${periodActivities.length} kegiatan kerja harian (${completedActivities.length} selesai, ${inProgressActivities.length} sedang berjalan, ${cancelledActivities.length} dibatalkan). `;
+    summaryPoints.push(
+      `Periode operasional ${startDate} hingga ${endDate}: tercatat ${periodActivities.length} kegiatan kerja harian (${completedActivities.length} selesai, ${inProgressActivities.length} sedang berjalan, ${cancelledActivities.length} dibatalkan).`
+    );
     if (completedActivities.length > 0) {
-      executiveSummary += `Pekerjaan yang telah diselesaikan: ${completedActivities.map((a) => a.title).join(', ')}. `;
+      summaryPoints.push(
+        `Pekerjaan yang telah diselesaikan: ${completedActivities.map((a) => a.title).join(', ')}.`
+      );
     }
     if (inProgressActivities.length > 0) {
-      executiveSummary += `Pekerjaan aktif yang sedang berjalan di lapangan: ${inProgressActivities.map((a) => `${a.title} (${a.location})`).join(', ')}. `;
+      summaryPoints.push(
+        `Pekerjaan aktif yang sedang berjalan di lapangan: ${inProgressActivities.map((a) => `${a.title} (${a.location})`).join(', ')}.`
+      );
     }
     if (periodHSE.length > 0) {
       const safeCount = periodHSE.filter((h) => h.type === 'Safe Act').length;
-      executiveSummary += `Aspek HSE mencatat ${periodHSE.length} observasi (${safeCount} tindakan aman terkonfirmasi). `;
+      summaryPoints.push(
+        `Aspek HSE mencatat ${periodHSE.length} observasi keselamatan (${safeCount} tindakan aman terkonfirmasi).`
+      );
     } else {
-      executiveSummary += `Aspek HSE tidak mencatat insiden selama periode ini. `;
+      summaryPoints.push(
+        `Aspek HSE tidak mencatat insiden selama periode ini (Zero LTI).`
+      );
     }
     if (outOfSpecLab.length > 0) {
-      executiveSummary += `Hasil laboratorium mendeteksi ${outOfSpecLab.length} parameter di luar spesifikasi teknis yang memerlukan mitigasi kimia berkelanjutan. `;
+      summaryPoints.push(
+        `Hasil laboratorium mendeteksi ${outOfSpecLab.length} parameter di luar spesifikasi teknis yang memerlukan mitigasi kimia berkelanjutan.`
+      );
     }
-    executiveSummary += `Sebanyak ${openFollowUps.length + inProgressActivities.length} item pekerjaan dan tindak lanjut operasional masih aktif di lapangan.`;
+    summaryPoints.push(
+      `Sebanyak ${openFollowUps.length + inProgressActivities.length} item pekerjaan dan action tracker masih aktif di lapangan.`
+    );
   } else {
-    executiveSummary = `During the operational period from ${startDate} to ${endDate}, a total of ${periodActivities.length} daily work activities were recorded (${completedActivities.length} completed, ${inProgressActivities.length} in progress, ${cancelledActivities.length} cancelled). `;
+    summaryPoints.push(
+      `Operational period ${startDate} to ${endDate}: ${periodActivities.length} daily work activities recorded (${completedActivities.length} completed, ${inProgressActivities.length} in progress, ${cancelledActivities.length} cancelled).`
+    );
     if (completedActivities.length > 0) {
-      executiveSummary += `Completed tasks include: ${completedActivities.map((a) => a.title).join(', ')}. `;
+      summaryPoints.push(
+        `Completed tasks: ${completedActivities.map((a) => a.title).join(', ')}.`
+      );
     }
     if (inProgressActivities.length > 0) {
-      executiveSummary += `Active in-progress field operations: ${inProgressActivities.map((a) => `${a.title} (${a.location})`).join(', ')}. `;
+      summaryPoints.push(
+        `Active in-progress field operations: ${inProgressActivities.map((a) => `${a.title} (${a.location})`).join(', ')}.`
+      );
     }
     if (periodHSE.length > 0) {
       const safeCount = periodHSE.filter((h) => h.type === 'Safe Act').length;
-      executiveSummary += `HSE performance documented ${periodHSE.length} safety observations (${safeCount} safe acts acknowledged). `;
+      summaryPoints.push(
+        `HSE performance documented ${periodHSE.length} safety observations (${safeCount} safe acts acknowledged).`
+      );
     } else {
-      executiveSummary += `HSE performance remained incident-free with zero lost time injuries recorded. `;
+      summaryPoints.push(
+        `HSE performance remained incident-free with zero lost time injuries recorded.`
+      );
     }
     if (outOfSpecLab.length > 0) {
-      executiveSummary += `Laboratory testing flagged ${outOfSpecLab.length} out-of-specification fluid parameter(s) requiring active chemical treatment adjustment. `;
+      summaryPoints.push(
+        `Laboratory testing flagged ${outOfSpecLab.length} out-of-specification fluid parameter(s) requiring active chemical treatment adjustment.`
+      );
     }
-    executiveSummary += `A total of ${openFollowUps.length + inProgressActivities.length} operational items and action tasks remain active.`;
+    summaryPoints.push(
+      `Total active operational workload: ${openFollowUps.length + inProgressActivities.length} operational items and action tasks remain active.`
+    );
   }
+
+  const executiveSummary = summaryPoints.map((item) => `- ${item}`).join('\n');
 
   // Key Accomplishments (Completed activities from Daily Log & completed Follow-ups)
   if (completedActivities.length > 0) {

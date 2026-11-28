@@ -52,9 +52,17 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ report, userPr
         <h3 className="font-bold text-sm uppercase border-b border-neutral-400 pb-1 mb-2">
           1. Operational Summary
         </h3>
-        <p className="text-justify text-neutral-800">
-          {report.executiveSummary}
-        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          {report.executiveSummary
+            .split('\n')
+            .map((line) => line.replace(/^\s*[-•*]\s+/, '').trim())
+            .filter(Boolean)
+            .map((item, idx) => (
+              <li key={idx} className="text-neutral-800">
+                {item}
+              </li>
+            ))}
+        </ul>
       </div>
 
       {/* Key Accomplishments */}
