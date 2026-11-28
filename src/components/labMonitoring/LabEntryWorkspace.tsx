@@ -58,6 +58,7 @@ type TemplateSaveOption = 'use-existing' | 'save-default' | 'save-new';
 
 interface LabEntryWorkspaceProps {
   jobType: LabJobType;
+  onJobTypeChange?: (jobType: LabJobType) => void;
   editingRecord?: SamplingPointGroup | null;
   onCancelEdit?: () => void;
   onSaved?: () => void;
@@ -78,6 +79,7 @@ const createEmptyParamRow = (idx: number): DraftParamRow => ({
 
 export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
   jobType,
+  onJobTypeChange,
   editingRecord,
   onCancelEdit,
   onSaved,
@@ -818,6 +820,47 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onJobTypeChange && !editingRecord && (
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  if (jobType !== 'Daily Routine') {
+                    onJobTypeChange('Daily Routine');
+                    setActiveTemplateId('');
+                    setActiveTemplateSourceLabel('');
+                    setLockFormat(false);
+                  }
+                }}
+                className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                  jobType === 'Daily Routine'
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Daily Routine
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (jobType !== 'Additional Job') {
+                    onJobTypeChange('Additional Job');
+                    setActiveTemplateId('');
+                    setActiveTemplateSourceLabel('');
+                    setLockFormat(false);
+                  }
+                }}
+                className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                  jobType === 'Additional Job'
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Additional Job
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setIsTemplateManagerOpen(true)}

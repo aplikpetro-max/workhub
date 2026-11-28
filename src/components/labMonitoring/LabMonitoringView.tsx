@@ -7,6 +7,7 @@ import {
   Sparkles,
   Camera,
   FileText,
+  ClipboardPlus,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -17,7 +18,7 @@ import { LabHistoryList } from './LabHistoryList';
 import { LabTrendingView } from './LabTrendingView';
 import { LabReportModal } from './LabReportModal';
 
-type LabModuleMode = 'daily-routine' | 'additional-job' | 'trending';
+type LabModuleMode = 'input-data' | 'daily-routine' | 'additional-job' | 'trending';
 
 export const LabMonitoringView: React.FC = () => {
   const {
@@ -27,7 +28,8 @@ export const LabMonitoringView: React.FC = () => {
     language,
   } = useApp();
 
-  const [activeMode, setActiveMode] = useState<LabModuleMode>('daily-routine');
+  const [activeMode, setActiveMode] = useState<LabModuleMode>('input-data');
+  const [inputJobType, setInputJobType] = useState<LabJobType>('Daily Routine');
   const [editingRecord, setEditingRecord] = useState<SamplingPointGroup | null>(null);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
 
@@ -55,14 +57,17 @@ export const LabMonitoringView: React.FC = () => {
 
   const handleModeSwitch = (mode: LabModuleMode) => {
     setActiveMode(mode);
-    setEditingRecord(null);
+    if (mode !== 'input-data') {
+      setEditingRecord(null);
+    }
     setSelectedHistoryIds([]);
   };
 
   const handleStartEdit = (point: SamplingPointGroup) => {
     const ptType: LabJobType = point.jobType || 'Daily Routine';
-    setActiveMode(ptType === 'Additional Job' ? 'additional-job' : 'daily-routine');
+    setInputJobType(ptType);
     setEditingRecord(point);
+    setActiveMode('input-data');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -97,8 +102,8 @@ export const LabMonitoringView: React.FC = () => {
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {language === 'id'
-              ? 'Input deskripsi sampel & hasil analisis terintegrasi, template rutin, trending per sampling point, serta Laboratory Analysis Report PDF.'
-              : 'Integrated sample description & lab analysis workflow, routine templates, sampling-point trending, and PDF reporting.'}
+              ? 'Input deskripsi sampel & hasil analisis terintegrasi, arsip Daily Routine & Additional Job, trending multi-parameter, serta Laboratory Analysis Report PDF.'
+              : 'Integrated sample description & lab analysis workflow, Daily Routine & Additional Job archives, multi-parameter trending, and PDF reporting.'}
           </p>
         </div>
 
@@ -131,9 +136,22 @@ export const LabMonitoringView: React.FC = () => {
         </div>
       </div>
 
-      {/* 3 Primary Modes Navigation */}
+      {/* 4 Primary Tabs Navigation */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('input-data')}
+            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition-all ${
+              activeMode === 'input-data'
+                ? 'bg-teal-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ClipboardPlus className="h-4 w-4" />
+            <span>{editingRecord ? 'Edit Data' : 'Input Data'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleModeSwitch('daily-routine')}
@@ -221,63 +239,55 @@ export const LabMonitoringView: React.FC = () => {
         </div>
       )}
 
-      {/* MODE 1: DAILY ROUTINE */}
+      {/* TAB 1: INPUT DATA */}
+      {activeMode === 'input-data' && (
+        <LabEntryWorkspace
+          key={`entry-workspace-${editingRecord?.id || 'new'}`}
+          jobType={inputJobType}
+          onJobTypeChange={setInputJobType}
+          editingRecord={editingRecord}
+          onCancelEdit={() => setEditingRecord(null)}
+          onOpenReport={(recordId) => setReportModalIds([recordId])}
+        />
+      )}
+
+      {/* TAB 2: DAILY ROUTINE */}
       {activeMode === 'daily-routine' && (
-        <div className="space-y-6">
-          <LabEntryWorkspace
-            key={`entry-daily-${editingRecord?.id || 'new'}`}
-            jobType="Daily Routine"
-            editingRecord={editingRecord?.jobType !== 'Additional Job' ? editingRecord : null}
-            onCancelEdit={() => setEditingRecord(null)}
-            onOpenReport={(recordId) => setReportModalIds([recordId])}
-          />
-
-          <LabHistoryList
-            jobType="Daily Routine"
-            samplingPoints={samplingPoints}
-            selectedIds={selectedHistoryIds}
-            onToggleSelect={handleToggleHistorySelect}
-            onSelectAllFiltered={(ids) =>
-              setSelectedHistoryIds((prev) => Array.from(new Set([...prev, ...ids])))
-            }
-            onClearSelection={() => setSelectedHistoryIds([])}
-            onOpenReport={(ids) => setReportModalIds(ids)}
-            onEdit={handleStartEdit}
-            onDeleteRequest={(id) => setDeletingPointId(id)}
-            onPreviewImage={(url) => setPreviewImage(url)}
-          />
-        </div>
+        <LabHistoryList
+          jobType="Daily Routine"
+          samplingPoints={samplingPoints}
+          selectedIds={selectedHistoryIds}
+          onToggleSelect={handleToggleHistorySelect}
+          onSelectAllFiltered={(ids) =>
+            setSelectedHistoryIds((prev) => Array.from(new Set([...prev, ...ids])))
+          }
+          onClearSelection={() => setSelectedHistoryIds([])}
+          onOpenReport={(ids) => setReportModalIds(ids)}
+          onEdit={handleStartEdit}
+          onDeleteRequest={(id) => setDeletingPointId(id)}
+          onPreviewImage={(url) => setPreviewImage(url)}
+        />
       )}
 
-      {/* MODE 2: ADDITIONAL JOB */}
+      {/* TAB 3: ADDITIONAL JOB */}
       {activeMode === 'additional-job' && (
-        <div className="space-y-6">
-          <LabEntryWorkspace
-            key={`entry-add-${editingRecord?.id || 'new'}`}
-            jobType="Additional Job"
-            editingRecord={editingRecord?.jobType === 'Additional Job' ? editingRecord : null}
-            onCancelEdit={() => setEditingRecord(null)}
-            onOpenReport={(recordId) => setReportModalIds([recordId])}
-          />
-
-          <LabHistoryList
-            jobType="Additional Job"
-            samplingPoints={samplingPoints}
-            selectedIds={selectedHistoryIds}
-            onToggleSelect={handleToggleHistorySelect}
-            onSelectAllFiltered={(ids) =>
-              setSelectedHistoryIds((prev) => Array.from(new Set([...prev, ...ids])))
-            }
-            onClearSelection={() => setSelectedHistoryIds([])}
-            onOpenReport={(ids) => setReportModalIds(ids)}
-            onEdit={handleStartEdit}
-            onDeleteRequest={(id) => setDeletingPointId(id)}
-            onPreviewImage={(url) => setPreviewImage(url)}
-          />
-        </div>
+        <LabHistoryList
+          jobType="Additional Job"
+          samplingPoints={samplingPoints}
+          selectedIds={selectedHistoryIds}
+          onToggleSelect={handleToggleHistorySelect}
+          onSelectAllFiltered={(ids) =>
+            setSelectedHistoryIds((prev) => Array.from(new Set([...prev, ...ids])))
+          }
+          onClearSelection={() => setSelectedHistoryIds([])}
+          onOpenReport={(ids) => setReportModalIds(ids)}
+          onEdit={handleStartEdit}
+          onDeleteRequest={(id) => setDeletingPointId(id)}
+          onPreviewImage={(url) => setPreviewImage(url)}
+        />
       )}
 
-      {/* MODE 3: TRENDING */}
+      {/* TAB 4: TRENDING & EXPORT */}
       {activeMode === 'trending' && <LabTrendingView />}
 
       {/* Laboratory Analysis Report & PDF Export Modal */}

@@ -48,6 +48,7 @@ type SortDir = 'asc' | 'desc';
 type DateAxisMode = 'sampling' | 'analysis';
 
 interface ChartTooltipMeta {
+  seriesKey: string;
   samplingPoint: string;
   sampleDate: string;
   sampleTime: string;
@@ -62,6 +63,13 @@ interface ChartTooltipMeta {
   jobType: LabJobType;
   testedBy: string;
   status: string;
+}
+
+interface SeriesConfig {
+  key: string;
+  unit: string;
+  color: string;
+  yAxisId: 'left' | 'right';
 }
 
 export const LabTrendingView: React.FC = () => {
@@ -100,9 +108,6 @@ export const LabTrendingView: React.FC = () => {
   const getRowDate = (r: UnifiedLabTrendRow, mode: DateAxisMode = dateAxisMode) =>
     mode === 'analysis' ? r.analysisDate : r.sampleDate;
 
-  const getRowTime = (r: UnifiedLabTrendRow, mode: DateAxisMode = dateAxisMode) =>
-    mode === 'analysis' ? r.analysisTime : r.sampleTime;
-
   // Date bounds across database for active date axis
   const dbDateBounds = useMemo(() => {
     if (allTrendRows.length === 0) {
@@ -115,10 +120,15 @@ export const LabTrendingView: React.FC = () => {
     return { min: dates[0], max: dates[dates.length - 1] };
   }, [allTrendRows, dateAxisMode]);
 
-  // Filter states
+  // Multi-select Filter states
   const [selectedSamplingPoints, setSelectedSamplingPoints] = useState<string[]>([]);
+  const [hasInitializedPoints, setHasInitializedPoints] = useState<boolean>(false);
   const [pointSearch, setPointSearch] = useState<string>('');
-  const [selectedParameter, setSelectedParameter] = useState<string>('');
+
+  const [selectedParameters, setSelectedParameters] = useState<string[]>([]);
+  const [hasInitializedParams, setHasInitializedParams] = useState<boolean>(false);
+  const [paramSearch, setParamSearch] = useState<string>('');
+
   const [startDate, setStartDate] = useState<string>(dbDateBounds.min);
   const [endDate, setEndDate] = useState<string>(dbDateBounds.max);
   const [hasInitializedDates, setHasInitializedDates] = useState<boolean>(false);
@@ -133,19 +143,22 @@ export const LabTrendingView: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
-  // Initialize default parameter & sampling points when data loads
+  // Initialize default parameter (1 preferred) & sampling points once when data loads
   useEffect(() => {
-    if (allParameters.length > 0 && (!selectedParameter || !allParameters.includes(selectedParameter))) {
+    if (!hasInitializedParams && allParameters.length > 0) {
       const preferred =
         allParameters.find((p) => p.toLowerCase().includes('water cut')) || allParameters[0];
-      setSelectedParameter(preferred);
+      setSelectedParameters([preferred]);
+      setHasInitializedParams(true);
     }
-  }, [allParameters, selectedParameter]);
+  }, [hasInitializedParams, allParameters]);
 
   useEffect(() => {
-    if (allSamplingPoints.length > 0 && selectedSamplingPoints.length === 0) {
+    if (!hasInitializedPoints && allSamplingPoints.length > 0) {
+      const initialParam =
+        allParameters.find((p) => p.toLowerCase().includes('water cut')) || allParameters[0];
       const matchingPoints = allTrendRows
-        .filter((r) => !selectedParameter || r.parameterName === selectedParameter)
+        .filter((r) => !initialParam || r.parameterName === initialParam)
         .map((r) => r.samplingPoint);
       const uniqueMatched = Array.from(new Set(matchingPoints));
       if (uniqueMatched.length > 0) {
@@ -153,8 +166,9 @@ export const LabTrendingView: React.FC = () => {
       } else {
         setSelectedSamplingPoints([allSamplingPoints[0]]);
       }
+      setHasInitializedPoints(true);
     }
-  }, [allSamplingPoints, allTrendRows, selectedParameter, selectedSamplingPoints.length]);
+  }, [hasInitializedPoints, allSamplingPoints, allParameters, allTrendRows]);
 
   useEffect(() => {
     if (!hasInitializedDates && allTrendRows.length > 0) {
@@ -182,14 +196,26 @@ export const LabTrendingView: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Filtered rows (before unit guard)
+  // Toggle parameter selection
+  const toggleParameter = (param: string) => {
+    setSelectedParameters((prev) =>
+      prev.includes(param) ? prev.filter((item) => item !== param) : [...prev, param]
+    );
+    setCurrentPage(1);
+  };
+
+  // Filtered rows (before optional unit filter)
   const preUnitFilteredRows = useMemo(() => {
     return allTrendRows.filter((r) => {
-      if (selectedParameter && r.parameterName !== selectedParameter) return false;
-      if (selectedSamplingPoints.length > 0 && !selectedSamplingPoints.includes(r.samplingPoint)) {
+      if (selectedParameters.length === 0 || !selectedParameters.includes(r.parameterName)) {
         return false;
       }
-      if (selectedSamplingPoints.length === 0) return false;
+      if (
+        selectedSamplingPoints.length === 0 ||
+        !selectedSamplingPoints.includes(r.samplingPoint)
+      ) {
+        return false;
+      }
       const activeDate = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
       if (startDate && activeDate < startDate) return false;
       if (endDate && activeDate > endDate) return false;
@@ -199,7 +225,7 @@ export const LabTrendingView: React.FC = () => {
     });
   }, [
     allTrendRows,
-    selectedParameter,
+    selectedParameters,
     selectedSamplingPoints,
     dateAxisMode,
     startDate,
@@ -208,7 +234,7 @@ export const LabTrendingView: React.FC = () => {
     methodFilter,
   ]);
 
-  // Distinct units present for the currently filtered dataset
+  // Distinct units present across currently selected parameters & points
   const distinctUnits = useMemo(() => {
     const s = new Set<string>();
     preUnitFilteredRows.forEach((r) => {
@@ -217,48 +243,67 @@ export const LabTrendingView: React.FC = () => {
     return Array.from(s);
   }, [preUnitFilteredRows]);
 
+  // Reset unit filter to 'ALL' if selectedUnit disappears from active dataset
   useEffect(() => {
-    if (distinctUnits.length > 1) {
-      if (selectedUnit === 'ALL' || !distinctUnits.includes(selectedUnit)) {
-        setSelectedUnit(distinctUnits[0]);
-      }
-    } else {
+    if (selectedUnit !== 'ALL' && !distinctUnits.includes(selectedUnit)) {
       setSelectedUnit('ALL');
     }
   }, [distinctUnits, selectedUnit]);
 
-  const activeUnit = useMemo(() => {
-    if (distinctUnits.length === 0) return '';
-    if (distinctUnits.length === 1) return distinctUnits[0];
-    return selectedUnit !== 'ALL' ? selectedUnit : distinctUnits[0];
-  }, [distinctUnits, selectedUnit]);
-
   const filteredRows = useMemo(() => {
-    if (distinctUnits.length <= 1 || selectedUnit === 'ALL') {
+    if (selectedUnit === 'ALL') {
       return preUnitFilteredRows;
     }
     return preUnitFilteredRows.filter((r) => r.unit === selectedUnit);
-  }, [preUnitFilteredRows, distinctUnits.length, selectedUnit]);
+  }, [preUnitFilteredRows, selectedUnit]);
 
-  // Build Recharts multi-series dataset (sorted chronologically by active date axis)
-  const { chartData, seriesPoints, commonMaxSpec } = useMemo(() => {
+  // Determine whether dual Y-axis should be used (2 distinct units while viewing ALL)
+  const useDualYAxis = selectedUnit === 'ALL' && distinctUnits.length === 2;
+
+  const activeUnitLabel = useMemo(() => {
+    if (selectedUnit !== 'ALL') return selectedUnit;
+    if (distinctUnits.length === 1) return distinctUnits[0];
+    if (distinctUnits.length > 1) return distinctUnits.join(' / ');
+    return '';
+  }, [distinctUnits, selectedUnit]);
+
+  // Build Recharts multi-series dataset (supports multiple sampling points AND multiple parameters)
+  const { chartData, seriesConfigs, commonMaxSpec } = useMemo(() => {
     const chrono = [...filteredRows].sort((a, b) => {
-      const da = dateAxisMode === 'analysis' ? `${a.analysisDate}T${a.analysisTime}` : `${a.sampleDate}T${a.sampleTime}`;
-      const db = dateAxisMode === 'analysis' ? `${b.analysisDate}T${b.analysisTime}` : `${b.sampleDate}T${b.sampleTime}`;
+      const da =
+        dateAxisMode === 'analysis'
+          ? `${a.analysisDate}T${a.analysisTime}`
+          : `${a.sampleDate}T${a.sampleTime}`;
+      const db =
+        dateAxisMode === 'analysis'
+          ? `${b.analysisDate}T${b.analysisTime}`
+          : `${b.sampleDate}T${b.sampleTime}`;
       return da.localeCompare(db);
     });
 
     if (chrono.length === 0) {
-      return { chartData: [], seriesPoints: [], commonMaxSpec: undefined };
+      return { chartData: [], seriesConfigs: [] as SeriesConfig[], commonMaxSpec: undefined };
     }
 
-    const countPerPointDate = new Map<string, number>();
+    const activePointSet = new Set(chrono.map((r) => r.samplingPoint));
+    const activeParamSet = new Set(chrono.map((r) => r.parameterName));
+    const singleParamMode = activeParamSet.size === 1;
+    const singlePointMode = activePointSet.size === 1;
+
+    const getSeriesKey = (r: UnifiedLabTrendRow) => {
+      if (singleParamMode) return r.samplingPoint;
+      if (singlePointMode) return r.parameterName;
+      return `${r.samplingPoint} — ${r.parameterName}`;
+    };
+
+    const countPerSeriesDate = new Map<string, number>();
     let hasMultipleSameDay = false;
     for (const r of chrono) {
       const d = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
-      const k = `${r.samplingPoint}__${d}`;
-      const nextCount = (countPerPointDate.get(k) || 0) + 1;
-      countPerPointDate.set(k, nextCount);
+      const sk = getSeriesKey(r);
+      const k = `${sk}__${d}`;
+      const nextCount = (countPerSeriesDate.get(k) || 0) + 1;
+      countPerSeriesDate.set(k, nextCount);
       if (nextCount > 1) hasMultipleSameDay = true;
     }
 
@@ -272,10 +317,17 @@ export const LabTrendingView: React.FC = () => {
       }
     >();
 
+    const seriesUnitMap = new Map<string, string>();
+
     chrono.forEach((r) => {
       const activeDate = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
       const activeTime = dateAxisMode === 'analysis' ? r.analysisTime : r.sampleTime;
       const bucketKey = hasMultipleSameDay ? `${activeDate} ${activeTime}` : activeDate;
+      const seriesKey = getSeriesKey(r);
+
+      if (!seriesUnitMap.has(seriesKey)) {
+        seriesUnitMap.set(seriesKey, r.unit || '');
+      }
 
       if (!bucketMap.has(bucketKey)) {
         bucketMap.set(bucketKey, {
@@ -287,8 +339,9 @@ export const LabTrendingView: React.FC = () => {
       }
 
       const bucket = bucketMap.get(bucketKey)!;
-      bucket.values[r.samplingPoint] = r.value;
-      bucket.meta[r.samplingPoint] = {
+      bucket.values[seriesKey] = r.value;
+      bucket.meta[seriesKey] = {
+        seriesKey,
         samplingPoint: r.samplingPoint,
         sampleDate: r.sampleDate,
         sampleTime: r.sampleTime,
@@ -313,21 +366,29 @@ export const LabTrendingView: React.FC = () => {
           xLabel: b.xLabel,
           __meta: b.meta,
         };
-        Object.entries(b.values).forEach(([sp, val]) => {
-          flat[sp] = val;
+        Object.entries(b.values).forEach(([sk, val]) => {
+          flat[sk] = val;
         });
         return flat;
       });
 
-    const activeSeries = Array.from(new Set(chrono.map((r) => r.samplingPoint)));
-    const specRow = chrono.find((r) => r.maxSpec !== undefined);
+    const configs: SeriesConfig[] = Array.from(seriesUnitMap.entries()).map(
+      ([key, unit], idx) => ({
+        key,
+        unit,
+        color: SERIES_COLORS[idx % SERIES_COLORS.length],
+        yAxisId: useDualYAxis && unit === distinctUnits[1] ? 'right' : 'left',
+      })
+    );
+
+    const specRow = singleParamMode ? chrono.find((r) => r.maxSpec !== undefined) : undefined;
 
     return {
       chartData: formatted,
-      seriesPoints: activeSeries,
+      seriesConfigs: configs,
       commonMaxSpec: specRow?.maxSpec,
     };
-  }, [filteredRows, dateAxisMode]);
+  }, [filteredRows, dateAxisMode, useDualYAxis, distinctUnits]);
 
   // Table search & sorting
   const tableRows = useMemo(() => {
@@ -351,8 +412,14 @@ export const LabTrendingView: React.FC = () => {
     const sorted = [...searched].sort((a, b) => {
       let cmp = 0;
       if (sortField === 'date') {
-        const da = dateAxisMode === 'analysis' ? `${a.analysisDate}T${a.analysisTime}` : `${a.sampleDate}T${a.sampleTime}`;
-        const db = dateAxisMode === 'analysis' ? `${b.analysisDate}T${b.analysisTime}` : `${b.sampleDate}T${b.sampleTime}`;
+        const da =
+          dateAxisMode === 'analysis'
+            ? `${a.analysisDate}T${a.analysisTime}`
+            : `${a.sampleDate}T${a.sampleTime}`;
+        const db =
+          dateAxisMode === 'analysis'
+            ? `${b.analysisDate}T${b.analysisTime}`
+            : `${b.sampleDate}T${b.sampleTime}`;
         cmp = da.localeCompare(db);
       } else if (sortField === 'samplingPoint') {
         cmp = a.samplingPoint.localeCompare(b.samplingPoint);
@@ -380,6 +447,16 @@ export const LabTrendingView: React.FC = () => {
       setSortDir(field === 'date' ? 'desc' : 'asc');
     }
     setCurrentPage(1);
+  };
+
+  const getExportParamFileSlug = () => {
+    if (selectedParameters.length === 1) {
+      return selectedParameters[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+    if (selectedParameters.length > 1) {
+      return `${selectedParameters.length}_parameters`;
+    }
+    return 'all';
   };
 
   // Export CSV following current filters
@@ -435,9 +512,8 @@ export const LabTrendingView: React.FC = () => {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const safeParam = (selectedParameter || 'all').replace(/[^a-zA-Z0-9_-]/g, '_');
     link.href = url;
-    link.download = `WorkHub_Trending_${safeParam}_${startDate}_to_${endDate}.csv`;
+    link.download = `WorkHub_Trending_${getExportParamFileSlug()}_${startDate}_to_${endDate}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -448,8 +524,8 @@ export const LabTrendingView: React.FC = () => {
   const handleExportExcel = () => {
     const metaRows: (string | number)[][] = [
       ['WORKHUB - LAPORAN TRENDING ANALISIS LABORATORIUM'],
-      ['Parameter Analisis', selectedParameter || '-'],
-      ['Unit Pengukuran', activeUnit || '-'],
+      ['Parameter Analisis', selectedParameters.join(', ') || '-'],
+      ['Unit Pengukuran', activeUnitLabel || '-'],
       ['Sampling Point Dipilih', selectedSamplingPoints.join(', ') || '-'],
       [
         'Sumbu Tanggal Filter',
@@ -527,10 +603,9 @@ export const LabTrendingView: React.FC = () => {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Trending Lab');
 
-    const safeParam = (selectedParameter || 'all').replace(/[^a-zA-Z0-9_-]/g, '_');
     XLSX.writeFile(
       workbook,
-      `WorkHub_Trending_${safeParam}_${startDate || 'all'}_to_${endDate || 'all'}.xlsx`
+      `WorkHub_Trending_${getExportParamFileSlug()}_${startDate || 'all'}_to_${endDate || 'all'}.xlsx`
     );
   };
 
@@ -559,22 +634,26 @@ export const LabTrendingView: React.FC = () => {
           {dateAxisMode === 'analysis' ? 'Analysis Date' : 'Sampling Date'}: {String(label ?? '')}
         </div>
         {payload.map((entry, i) => {
-          const spName = String(entry.name || '');
-          const meta = metaMap[spName];
+          const seriesKey = String(entry.name || '');
+          const meta = metaMap[seriesKey];
           const displayValue =
-            meta?.value ?? (entry.value !== undefined && entry.value !== null ? String(entry.value) : '');
+            meta?.value ??
+            (entry.value !== undefined && entry.value !== null ? String(entry.value) : '');
           return (
-            <div key={i} className="space-y-0.5 border-b last:border-b-0 border-slate-800 pb-1.5 last:pb-0">
+            <div
+              key={i}
+              className="space-y-0.5 border-b last:border-b-0 border-slate-800 pb-1.5 last:pb-0"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-bold text-white">
                   <span
                     className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: entry.color || '#14b8a6' }}
                   />
-                  {meta?.samplingPoint || spName}
+                  {meta?.samplingPoint || seriesKey}
                 </span>
                 <span className="font-mono font-extrabold text-teal-300">
-                  {displayValue} {meta?.unit || activeUnit}
+                  {displayValue} {meta?.unit || ''}
                 </span>
               </div>
               {meta && (
@@ -584,13 +663,20 @@ export const LabTrendingView: React.FC = () => {
                     <span className="text-teal-200 font-sans">{meta.sampleTypeDisplay}</span>
                   </div>
                   <div>
-                    Sampling: <span className="text-white">{meta.sampleDate} {meta.sampleTime}</span>
+                    Sampling:{' '}
+                    <span className="text-white">
+                      {meta.sampleDate} {meta.sampleTime}
+                    </span>
                   </div>
                   <div>
-                    Analisis: <span className="text-white">{meta.analysisDate} {meta.analysisTime}</span>
+                    Analisis:{' '}
+                    <span className="text-white">
+                      {meta.analysisDate} {meta.analysisTime}
+                    </span>
                   </div>
                   <div>
-                    Parameter: <span className="text-white font-sans">{meta.parameterName}</span> ({meta.method})
+                    Parameter: <span className="text-white font-sans">{meta.parameterName}</span> (
+                    {meta.method})
                   </div>
                   <div>
                     Analis: <span className="text-white font-sans">{meta.testedBy}</span> ·{' '}
@@ -611,6 +697,19 @@ export const LabTrendingView: React.FC = () => {
     return allSamplingPoints.filter((sp) => sp.toLowerCase().includes(q));
   }, [allSamplingPoints, pointSearch]);
 
+  const visibleParameterOptions = useMemo(() => {
+    if (!paramSearch.trim()) return allParameters;
+    const q = paramSearch.toLowerCase();
+    return allParameters.filter((p) => p.toLowerCase().includes(q));
+  }, [allParameters, paramSearch]);
+
+  const chartTitleParams =
+    selectedParameters.length === 0
+      ? 'Parameter Analisis'
+      : selectedParameters.length <= 3
+      ? selectedParameters.join(' & ')
+      : `${selectedParameters.length} Parameter Analisis`;
+
   return (
     <div className="space-y-5">
       {/* Filter Card */}
@@ -623,7 +722,7 @@ export const LabTrendingView: React.FC = () => {
                 Filter Trending Analisis Laboratorium
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Pilih 1 Sampling Point untuk grafik khusus atau beberapa Sampling Point untuk perbandingan tren.
+                Pilih satu atau beberapa Sampling Point dan Parameter Analisis untuk melihat grafik &amp; perbandingan tren.
               </p>
             </div>
           </div>
@@ -650,29 +749,8 @@ export const LabTrendingView: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 1: Parameter, Date Axis Mode, Date Range, Job Type, Method */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Parameter Analisis
-            </label>
-            <select
-              value={selectedParameter}
-              onChange={(e) => {
-                setSelectedParameter(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
-            >
-              {allParameters.length === 0 && <option value="">Belum ada parameter</option>}
-              {allParameters.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        {/* Row 1: Date Axis Mode, Date Range, Job Type, Method */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Sumbu Tanggal (X-Axis)
@@ -757,7 +835,7 @@ export const LabTrendingView: React.FC = () => {
           </div>
         </div>
 
-        {/* Date Quick Presets */}
+        {/* Date Quick Presets + Multi-unit scale selector */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-500 font-medium mr-1">Rentang cepat:</span>
@@ -799,20 +877,109 @@ export const LabTrendingView: React.FC = () => {
           {distinctUnits.length > 1 && (
             <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-amber-700 dark:text-amber-300">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>Terdapat beberapa unit ({distinctUnits.join(', ')}). Pilih unit untuk sumbu Y:</span>
+              <span>
+                {useDualYAxis
+                  ? `Mode Dual Sumbu-Y aktif (${distinctUnits[0]} kiri & ${distinctUnits[1]} kanan)`
+                  : `Multi-unit (${distinctUnits.join(', ')})`}
+                :
+              </span>
               <select
                 value={selectedUnit}
                 onChange={(e) => setSelectedUnit(e.target.value)}
                 className="rounded border border-amber-500/40 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[11px] font-mono font-bold"
               >
+                <option value="ALL">Semua Unit</option>
                 {distinctUnits.map((u) => (
                   <option key={u} value={u}>
-                    {u}
+                    Hanya {u}
                   </option>
                 ))}
               </select>
             </div>
           )}
+        </div>
+
+        {/* Multi-select Parameter Analisis */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                Parameter Analisis ({selectedParameters.length} dipilih):
+              </span>
+              <span className="rounded bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                {selectedParameters.length === 1
+                  ? '1 Parameter Dipilih'
+                  : selectedParameters.length > 1
+                  ? `Multi-Parameter (${selectedParameters.length} Parameter)`
+                  : 'Pilih minimal 1 Parameter'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={paramSearch}
+                onChange={(e) => setParamSearch(e.target.value)}
+                placeholder="Filter nama parameter..."
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-200 focus:border-teal-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedParameters(allParameters);
+                  setCurrentPage(1);
+                }}
+                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Pilih Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedParameters([]);
+                  setCurrentPage(1);
+                }}
+                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Kosongkan
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
+            {visibleParameterOptions.length === 0 ? (
+              <span className="text-[11px] text-slate-400 italic">
+                Belum ada parameter analisis tersimpan.
+              </span>
+            ) : (
+              visibleParameterOptions.map((param) => {
+                const checked = selectedParameters.includes(param);
+                return (
+                  <button
+                    key={param}
+                    type="button"
+                    onClick={() => toggleParameter(param)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-all ${
+                      checked
+                        ? 'border-cyan-500/60 bg-cyan-500/10 text-slate-900 dark:text-white font-semibold shadow-2xs'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
+                        checked
+                          ? 'border-transparent bg-cyan-600 text-white'
+                          : 'border-slate-300 dark:border-slate-600'
+                      }`}
+                    >
+                      {checked && <Check className="h-2.5 w-2.5" />}
+                    </span>
+                    <span>{param}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
 
         {/* Multi-select Sampling Points */}
@@ -905,16 +1072,20 @@ export const LabTrendingView: React.FC = () => {
             <TrendingUp className="h-5 w-5 text-teal-500 mt-0.5 shrink-0" />
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {selectedParameter || 'Parameter Analisis'}{' '}
-                {activeUnit ? <span className="text-teal-600 dark:text-teal-400 font-mono">({activeUnit})</span> : ''}
+                {chartTitleParams}{' '}
+                {activeUnitLabel ? (
+                  <span className="text-teal-600 dark:text-teal-400 font-mono">
+                    ({activeUnitLabel})
+                  </span>
+                ) : (
+                  ''
+                )}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Sumbu {dateAxisMode === 'analysis' ? 'Analysis Date' : 'Sampling Date'}:{' '}
                 <strong className="font-mono">{startDate || '-'}</strong> s/d{' '}
                 <strong className="font-mono">{endDate || '-'}</strong> ·{' '}
-                {seriesPoints.length <= 1
-                  ? `Sampling Point: ${seriesPoints[0] || selectedSamplingPoints[0] || '-'}`
-                  : `Perbandingan ${seriesPoints.length} Sampling Point`} ·{' '}
+                <span className="font-mono">{seriesConfigs.length} seri grafik</span> ·{' '}
                 <span className="font-mono">{filteredRows.length} titik data</span>
               </p>
             </div>
@@ -928,13 +1099,13 @@ export const LabTrendingView: React.FC = () => {
               Tidak ada data tren untuk kombinasi filter saat ini.
             </p>
             <p className="text-[11px] mt-1">
-              Pastikan Sampling Point, Parameter, dan Rentang Tanggal sudah sesuai.
+              Pastikan Sampling Point, Parameter Analisis, dan Rentang Tanggal sudah dipilih.
             </p>
           </div>
         ) : (
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 12, right: 20, left: 4, bottom: 8 }}>
+              <LineChart data={chartData} margin={{ top: 12, right: useDualYAxis ? 28 : 20, left: 4, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#64748b" opacity={0.18} vertical={false} />
                 <XAxis
                   dataKey="xLabel"
@@ -944,15 +1115,24 @@ export const LabTrendingView: React.FC = () => {
                   minTickGap={16}
                 />
                 <YAxis
+                  yAxisId="left"
                   stroke="#94a3b8"
                   fontSize={11}
                   tickLine={false}
                   width={56}
                   tickFormatter={(val) => `${val}`}
                   label={
-                    activeUnit
+                    useDualYAxis
                       ? {
-                          value: activeUnit,
+                          value: distinctUnits[0],
+                          angle: -90,
+                          position: 'insideLeft',
+                          fill: '#94a3b8',
+                          fontSize: 11,
+                        }
+                      : activeUnitLabel && distinctUnits.length <= 1
+                      ? {
+                          value: activeUnitLabel,
                           angle: -90,
                           position: 'insideLeft',
                           fill: '#94a3b8',
@@ -961,16 +1141,35 @@ export const LabTrendingView: React.FC = () => {
                       : undefined
                   }
                 />
+                {useDualYAxis && (
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    stroke="#94a3b8"
+                    fontSize={11}
+                    tickLine={false}
+                    width={56}
+                    tickFormatter={(val) => `${val}`}
+                    label={{
+                      value: distinctUnits[1],
+                      angle: 90,
+                      position: 'insideRight',
+                      fill: '#94a3b8',
+                      fontSize: 11,
+                    }}
+                  />
+                )}
                 <Tooltip content={renderCustomTooltip} />
                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
 
                 {commonMaxSpec !== undefined && (
                   <ReferenceLine
+                    yAxisId="left"
                     y={commonMaxSpec}
                     stroke="#ef4444"
                     strokeDasharray="4 4"
                     label={{
-                      value: `Max Spec (${commonMaxSpec} ${activeUnit})`,
+                      value: `Max Spec (${commonMaxSpec} ${distinctUnits[0] || ''})`,
                       fill: '#ef4444',
                       fontSize: 10,
                       position: 'insideTopRight',
@@ -978,22 +1177,20 @@ export const LabTrendingView: React.FC = () => {
                   />
                 )}
 
-                {seriesPoints.map((spName, idx) => {
-                  const color = SERIES_COLORS[idx % SERIES_COLORS.length];
-                  return (
-                    <Line
-                      key={spName}
-                      type="monotone"
-                      dataKey={spName}
-                      name={spName}
-                      stroke={color}
-                      strokeWidth={2.5}
-                      connectNulls={true}
-                      dot={{ r: 4, fill: color, strokeWidth: 1.5, stroke: '#ffffff' }}
-                      activeDot={{ r: 6 }}
-                    />
-                  );
-                })}
+                {seriesConfigs.map((cfg) => (
+                  <Line
+                    key={cfg.key}
+                    yAxisId={cfg.yAxisId}
+                    type="monotone"
+                    dataKey={cfg.key}
+                    name={cfg.key}
+                    stroke={cfg.color}
+                    strokeWidth={2.5}
+                    connectNulls={true}
+                    dot={{ r: 4, fill: cfg.color, strokeWidth: 1.5, stroke: '#ffffff' }}
+                    activeDot={{ r: 6 }}
+                  />
+                ))}
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -1022,7 +1219,7 @@ export const LabTrendingView: React.FC = () => {
                   setTableSearch(e.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Cari Sample ID, jenis, analis..."
+                placeholder="Cari Sample ID, parameter, analis..."
                 className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-teal-500 focus:outline-none"
               />
             </div>
