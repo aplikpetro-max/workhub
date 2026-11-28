@@ -67,13 +67,40 @@ interface ChartTooltipMeta {
 
 interface SeriesConfig {
   key: string;
+  parameterName: string;
   unit: string;
   color: string;
   yAxisId: 'left' | 'right';
 }
 
+interface SpecReferenceLine {
+  id: string;
+  parameterName: string;
+  boundType: 'min' | 'max';
+  value: number;
+  unit: string;
+  label: string;
+  color: string;
+  yAxisId: 'left' | 'right';
+}
+
+function computeAxisDomain(
+  values: number[],
+  specValues: number[]
+): [number, number] | ['auto', 'auto'] {
+  const combined = [...values, ...specValues].filter((v) => Number.isFinite(v));
+  if (combined.length === 0) return ['auto', 'auto'];
+  const minVal = Math.min(...combined);
+  const maxVal = Math.max(...combined);
+  const span = maxVal - minVal;
+  const pad = span > 0 ? span * 0.14 : Math.max(Math.abs(maxVal) * 0.1, 1);
+  const lower = Number((minVal - pad).toFixed(2));
+  const upper = Number((maxVal + pad).toFixed(2));
+  return [minVal >= 0 && lower < 0 ? 0 : lower, upper];
+}
+
 export const LabTrendingView: React.FC = () => {
-  const { samplingPoints, labRecords } = useApp();
+  const { samplingPoints, labRecords, labTemplates } = useApp();
 
   // Build unified, deduplicated analyzed rows from database
   const allTrendRows = useMemo(
@@ -268,7 +295,7 @@ export const LabTrendingView: React.FC = () => {
   }, [distinctUnits, selectedUnit]);
 
   // Build Recharts multi-series dataset (supports multiple sampling points AND multiple parameters)
-  const { chartData, seriesConfigs, commonMaxSpec } = useMemo(() => {
+  const { chartData, seriesConfigs, specLines, leftDomain, rightDomain } = useMemo(() => {
     const chrono = [...filteredRows].sort((a, b) => {
       const da =
         dateAxisMode === 'analysis'
@@ -282,7 +309,13 @@ export const LabTrendingView: React.FC = () => {
     });
 
     if (chrono.length === 0) {
-      return { chartData: [], seriesConfigs: [] as SeriesConfig[], commonMaxSpec: undefined };
+      return {
+        chartData: [],
+        seriesConfigs: [] as SeriesConfig[],
+        specLines: [] as SpecReferenceLine[],
+        leftDomain: ['auto', 'auto'] as ['auto', 'auto'],
+        rightDomain: ['auto', 'auto'] as ['auto', 'auto'],
+      };
     }
 
     const activePointSet = new Set(chrono.map((r) => r.samplingPoint));
@@ -318,6 +351,7 @@ export const LabTrendingView: React.FC = () => {
     >();
 
     const seriesUnitMap = new Map<string, string>();
+    const seriesParamMap = new Map<string, string>();
 
     chrono.forEach((r) => {
       const activeDate = dateAxisMode === 'analysis' ? r.analysisDate : r.sampleDate;
@@ -327,6 +361,7 @@ export const LabTrendingView: React.FC = () => {
 
       if (!seriesUnitMap.has(seriesKey)) {
         seriesUnitMap.set(seriesKey, r.unit || '');
+        seriesParamMap.set(seriesKey, r.parameterName);
       }
 
       if (!bucketMap.has(bucketKey)) {
@@ -375,20 +410,133 @@ export const LabTrendingView: React.FC = () => {
     const configs: SeriesConfig[] = Array.from(seriesUnitMap.entries()).map(
       ([key, unit], idx) => ({
         key,
+        parameterName: seriesParamMap.get(key) || key,
         unit,
         color: SERIES_COLORS[idx % SERIES_COLORS.length],
         yAxisId: useDualYAxis && unit === distinctUnits[1] ? 'right' : 'left',
       })
     );
 
-    const specRow = singleParamMode ? chrono.find((r) => r.maxSpec !== undefined) : undefined;
+    // Collect minSpec & maxSpec for each active parameter (scanning newest -> oldest)
+    const paramSpecMap = new Map<
+      string,
+      { minSpec?: number; maxSpec?: number; unit: string }
+    >();
+    for (let i = chrono.length - 1; i >= 0; i--) {
+      const r = chrono[i];
+      const existing = paramSpecMap.get(r.parameterName) || { unit: r.unit || '' };
+      if (
+        existing.minSpec === undefined &&
+        r.minSpec !== undefined &&
+        !Number.isNaN(Number(r.minSpec))
+      ) {
+        existing.minSpec = Number(r.minSpec);
+      }
+      if (
+        existing.maxSpec === undefined &&
+        r.maxSpec !== undefined &&
+        !Number.isNaN(Number(r.maxSpec))
+      ) {
+        existing.maxSpec = Number(r.maxSpec);
+      }
+      paramSpecMap.set(r.parameterName, existing);
+    }
+
+    // Fallback to sibling records or saved templates on selected sampling point(s)
+    paramSpecMap.forEach((info, paramName) => {
+      if (info.minSpec !== undefined && info.maxSpec !== undefined) return;
+      const matchingSibling = allTrendRows.find(
+        (r) =>
+          r.parameterName === paramName &&
+          activePointSet.has(r.samplingPoint) &&
+          (r.minSpec !== undefined || r.maxSpec !== undefined)
+      );
+      if (matchingSibling) {
+        if (info.minSpec === undefined && matchingSibling.minSpec !== undefined) {
+          info.minSpec = Number(matchingSibling.minSpec);
+        }
+        if (info.maxSpec === undefined && matchingSibling.maxSpec !== undefined) {
+          info.maxSpec = Number(matchingSibling.maxSpec);
+        }
+      }
+      if (info.minSpec === undefined || info.maxSpec === undefined) {
+        const lowerActivePoints = new Set(
+          Array.from(activePointSet).map((p) => p.trim().toLowerCase())
+        );
+        for (const tpl of labTemplates) {
+          if (!lowerActivePoints.has(tpl.samplingPoint.trim().toLowerCase())) continue;
+          const tplParam = tpl.parameters.find(
+            (tp) => tp.name.trim().toLowerCase() === paramName.trim().toLowerCase()
+          );
+          if (tplParam) {
+            if (info.minSpec === undefined && tplParam.minSpec !== undefined) {
+              info.minSpec = Number(tplParam.minSpec);
+            }
+            if (info.maxSpec === undefined && tplParam.maxSpec !== undefined) {
+              info.maxSpec = Number(tplParam.maxSpec);
+            }
+          }
+        }
+      }
+    });
+
+    const specLines: SpecReferenceLine[] = [];
+    const paramList = Array.from(paramSpecMap.entries());
+    paramList.forEach(([paramName, info]) => {
+      const matchedSeries = configs.find((c) => c.parameterName === paramName);
+      const yAxisId: 'left' | 'right' =
+        matchedSeries?.yAxisId ||
+        (useDualYAxis && info.unit === distinctUnits[1] ? 'right' : 'left');
+      const unitSuffix = info.unit && info.unit !== '-' ? ` ${info.unit}` : '';
+      const paramPrefix = paramList.length > 1 ? `${paramName} ` : '';
+      const baseSeriesColor = matchedSeries?.color;
+
+      if (info.minSpec !== undefined) {
+        specLines.push({
+          id: `min-${paramName}`,
+          parameterName: paramName,
+          boundType: 'min',
+          value: info.minSpec,
+          unit: info.unit,
+          label: `Min ${paramPrefix}(${info.minSpec}${unitSuffix})`,
+          color: paramList.length === 1 ? '#f59e0b' : baseSeriesColor || '#f59e0b',
+          yAxisId,
+        });
+      }
+      if (info.maxSpec !== undefined) {
+        specLines.push({
+          id: `max-${paramName}`,
+          parameterName: paramName,
+          boundType: 'max',
+          value: info.maxSpec,
+          unit: info.unit,
+          label: `Max ${paramPrefix}(${info.maxSpec}${unitSuffix})`,
+          color: paramList.length === 1 ? '#ef4444' : baseSeriesColor || '#ef4444',
+          yAxisId,
+        });
+      }
+    });
+
+    // Compute Y-axis domains so spec lines are never clipped off-chart
+    const leftDataVals: number[] = [];
+    const rightDataVals: number[] = [];
+    chrono.forEach((r) => {
+      const isRight = useDualYAxis && (r.unit || '') === distinctUnits[1];
+      if (isRight) rightDataVals.push(r.value);
+      else leftDataVals.push(r.value);
+    });
+
+    const leftSpecVals = specLines.filter((s) => s.yAxisId === 'left').map((s) => s.value);
+    const rightSpecVals = specLines.filter((s) => s.yAxisId === 'right').map((s) => s.value);
 
     return {
       chartData: formatted,
       seriesConfigs: configs,
-      commonMaxSpec: specRow?.maxSpec,
+      specLines,
+      leftDomain: computeAxisDomain(leftDataVals, leftSpecVals),
+      rightDomain: computeAxisDomain(rightDataVals, rightSpecVals),
     };
-  }, [filteredRows, dateAxisMode, useDualYAxis, distinctUnits]);
+  }, [filteredRows, dateAxisMode, useDualYAxis, distinctUnits, allTrendRows, labTemplates]);
 
   // Table search & sorting
   const tableRows = useMemo(() => {
@@ -703,12 +851,14 @@ export const LabTrendingView: React.FC = () => {
     return allParameters.filter((p) => p.toLowerCase().includes(q));
   }, [allParameters, paramSearch]);
 
-  const chartTitleParams =
-    selectedParameters.length === 0
-      ? 'Parameter Analisis'
-      : selectedParameters.length <= 3
-      ? selectedParameters.join(' & ')
-      : `${selectedParameters.length} Parameter Analisis`;
+  const chartTitleSamplingPoints =
+    selectedSamplingPoints.length === 0
+      ? 'Sampling Point'
+      : selectedSamplingPoints.length <= 3
+      ? selectedSamplingPoints.join(', ')
+      : `${selectedSamplingPoints.slice(0, 2).join(', ')} (+${
+          selectedSamplingPoints.length - 2
+        } lainnya)`;
 
   return (
     <div className="space-y-5">
@@ -1068,27 +1218,11 @@ export const LabTrendingView: React.FC = () => {
       {/* Chart Card */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex items-start gap-2.5">
-            <TrendingUp className="h-5 w-5 text-teal-500 mt-0.5 shrink-0" />
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {chartTitleParams}{' '}
-                {activeUnitLabel ? (
-                  <span className="text-teal-600 dark:text-teal-400 font-mono">
-                    ({activeUnitLabel})
-                  </span>
-                ) : (
-                  ''
-                )}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Sumbu {dateAxisMode === 'analysis' ? 'Analysis Date' : 'Sampling Date'}:{' '}
-                <strong className="font-mono">{startDate || '-'}</strong> s/d{' '}
-                <strong className="font-mono">{endDate || '-'}</strong> ·{' '}
-                <span className="font-mono">{seriesConfigs.length} seri grafik</span> ·{' '}
-                <span className="font-mono">{filteredRows.length} titik data</span>
-              </p>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <TrendingUp className="h-5 w-5 text-teal-500 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              {chartTitleSamplingPoints}
+            </h3>
           </div>
         </div>
 
@@ -1105,7 +1239,7 @@ export const LabTrendingView: React.FC = () => {
         ) : (
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 12, right: useDualYAxis ? 28 : 20, left: 4, bottom: 8 }}>
+              <LineChart data={chartData} margin={{ top: 14, right: useDualYAxis ? 28 : 20, left: 4, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#64748b" opacity={0.18} vertical={false} />
                 <XAxis
                   dataKey="xLabel"
@@ -1116,6 +1250,7 @@ export const LabTrendingView: React.FC = () => {
                 />
                 <YAxis
                   yAxisId="left"
+                  domain={leftDomain}
                   stroke="#94a3b8"
                   fontSize={11}
                   tickLine={false}
@@ -1144,6 +1279,7 @@ export const LabTrendingView: React.FC = () => {
                 {useDualYAxis && (
                   <YAxis
                     yAxisId="right"
+                    domain={rightDomain}
                     orientation="right"
                     stroke="#94a3b8"
                     fontSize={11}
@@ -1162,20 +1298,30 @@ export const LabTrendingView: React.FC = () => {
                 <Tooltip content={renderCustomTooltip} />
                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
 
-                {commonMaxSpec !== undefined && (
+                {specLines.map((spec, sIdx) => (
                   <ReferenceLine
-                    yAxisId="left"
-                    y={commonMaxSpec}
-                    stroke="#ef4444"
-                    strokeDasharray="4 4"
+                    key={spec.id}
+                    yAxisId={spec.yAxisId}
+                    y={spec.value}
+                    stroke={spec.color}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
                     label={{
-                      value: `Max Spec (${commonMaxSpec} ${distinctUnits[0] || ''})`,
-                      fill: '#ef4444',
+                      value: spec.label,
+                      fill: spec.color,
                       fontSize: 10,
-                      position: 'insideTopRight',
+                      fontWeight: 600,
+                      position:
+                        spec.boundType === 'min'
+                          ? sIdx % 2 === 0
+                            ? 'insideBottomLeft'
+                            : 'insideBottomRight'
+                          : sIdx % 2 === 0
+                          ? 'insideTopRight'
+                          : 'insideTopLeft',
                     }}
                   />
-                )}
+                ))}
 
                 {seriesConfigs.map((cfg) => (
                   <Line
