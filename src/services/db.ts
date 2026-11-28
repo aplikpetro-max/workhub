@@ -86,14 +86,17 @@ export async function getDB(): Promise<IDBPDatabase> {
 
 // Compute dynamic overdue status for follow-up record
 export function processFollowUpStatus(record: FollowUpRecord): FollowUpRecord {
-  if (record.status === 'Completed' || record.status === 'Cancelled') {
-    return record;
+  const cleanedTitle = record.title.replace(/^Tindak Lanjut:\s*/i, '').trim() || record.title;
+  const normalized = cleanedTitle !== record.title ? { ...record, title: cleanedTitle } : record;
+
+  if (normalized.status === 'Completed' || normalized.status === 'Cancelled') {
+    return normalized;
   }
   const today = new Date().toISOString().split('T')[0];
-  if (record.dueDate && record.dueDate < today) {
-    return { ...record, status: 'Overdue' };
+  if (normalized.dueDate && normalized.dueDate < today) {
+    return { ...normalized, status: 'Overdue' };
   }
-  return record;
+  return normalized;
 }
 
 // Initialize database with seed data if empty

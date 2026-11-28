@@ -176,7 +176,7 @@ export const DailyLogView: React.FC = () => {
       id: `ACT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       relatedActivityId: act.id,
       relatedActivityTitle: `${act.id} - ${act.title}`,
-      title: `Tindak Lanjut: ${act.title}`,
+      title: act.title,
       findingDescription: act.workResults || act.description,
       requiredAction: `Tindak lanjut operasional atas kegiatan ${act.title} (${act.category})`,
       pic: act.relatedPersonOrDept?.split(',')[0] || userProfile?.name || 'Operations Lead',

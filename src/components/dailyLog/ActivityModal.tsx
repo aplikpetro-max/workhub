@@ -159,7 +159,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
           id: `ACT-${date.replace(/-/g, '').slice(0, 4)}-${Math.floor(1000 + Math.random() * 9000)}`,
           relatedActivityId: recordId,
           relatedActivityTitle: `${recordId} - ${title}`,
-          title: `Tindak Lanjut: ${title}`,
+          title,
           findingDescription: workResults || description,
           requiredAction: `Tindak lanjut operasional atas kegiatan ${title} (${location})`,
           pic: relatedPersonOrDept?.split(',')[0]?.trim() || userProfile?.name || 'Operations Lead',

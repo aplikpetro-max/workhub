@@ -122,7 +122,7 @@ export const FollowUpView: React.FC = () => {
       id: `ACT-${today.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       relatedActivityId: act.id,
       relatedActivityTitle: `${act.id} - ${act.title}`,
-      title: `Tindak Lanjut: ${act.title}`,
+      title: act.title,
       findingDescription: act.workResults || act.description,
       requiredAction: `Tindak lanjut operasional atas temuan pada ${act.title} (${act.location})`,
       pic: act.relatedPersonOrDept?.split(',')[0]?.trim() || userProfile?.name || 'Operations Lead',
