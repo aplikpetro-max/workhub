@@ -1,7 +1,8 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -11,10 +12,31 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function resolvePort(): number {
+  const portEqArg = process.argv.find((arg) => arg.startsWith('--port='));
+  if (portEqArg) {
+    const parsed = Number(portEqArg.split('=')[1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const portArgIdx = process.argv.indexOf('--port');
+  if (portArgIdx !== -1 && process.argv[portArgIdx + 1]) {
+    const parsed = Number(process.argv[portArgIdx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  if (Number.isFinite(envPort) && envPort > 0 && envPort !== nginxPort) {
+    return envPort;
+  }
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT);
+  if (Number.isFinite(defaultAppPort) && defaultAppPort > 0) {
+    return defaultAppPort;
+  }
+  return 3000;
+}
+
 const app = express();
-const portArgIdx = process.argv.indexOf('--port');
-const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : undefined;
-const PORT = cliPort || Number(process.env.PORT) || 3000;
+const PORT = resolvePort();
 
 // Increase payload limit for base64 images
 app.use(express.json({ limit: '30mb' }));
@@ -222,19 +244,56 @@ function generateFallbackSamplingPoints(defaultDate?: string, defaultShift?: str
 }
 
 async function startServer() {
-  const isDevCommand =
-    process.env.npm_lifecycle_event === 'dev' || process.argv.includes('--port');
   const distDir = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
-  const useViteDev = !hasDist || (isDevCommand && process.env.NODE_ENV !== 'production');
+  const isStartCommand = process.env.npm_lifecycle_event === 'start';
+  const useViteDev = !hasDist || (!isStartCommand && process.env.NODE_ENV !== 'production');
+
+  const httpServer = http.createServer(app);
 
   if (useViteDev) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    let viteMiddlewares: ((req: http.IncomingMessage, res: http.ServerResponse, next: NextFunction) => void) | null = null;
+    let viteInitError: unknown = null;
+
+    const viteReady = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: {
+            middlewareMode: { server: httpServer },
+            hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+          },
+          appType: 'spa',
+        }),
+      )
+      .then((vite) => {
+        viteMiddlewares = vite.middlewares;
+        return vite;
+      })
+      .catch((err) => {
+        viteInitError = err;
+        console.error('[WorkHub] Vite initialization error:', err);
+        throw err;
+      });
+
+    app.use(async (req: Request, res: Response, next: NextFunction) => {
+      if (viteInitError) {
+        res.status(500).send('Vite server failed to initialize');
+        return;
+      }
+      if (!viteMiddlewares) {
+        try {
+          await viteReady;
+        } catch {
+          res.status(500).send('Vite server failed to initialize');
+          return;
+        }
+      }
+      if (viteMiddlewares) {
+        viteMiddlewares(req, res, next);
+      } else {
+        next();
+      }
     });
-    app.use(vite.middlewares);
   } else {
     // Serve built static files in production
     app.use(express.static(distDir));
@@ -243,8 +302,13 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[WorkHub] Server running on http://0.0.0.0:${PORT} (${useViteDev ? 'vite-dev' : 'production-static'})`);
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      httpServer.off('error', reject);
+      console.log(`[WorkHub] Server running on http://0.0.0.0:${PORT} (${useViteDev ? 'vite-dev' : 'production-static'})`);
+      resolve();
+    });
   });
 }
 
