@@ -61,7 +61,7 @@ export const QuickAddModal: React.FC = () => {
   const [actCategory, setActCategory] = useState<WorkCategory>('Production Monitoring');
   const [actDate, setActDate] = useState(todayStr);
   const [actTime, setActTime] = useState(nowTime);
-  const [actLocation, setActLocation] = useState('Central Processing Plant (CPP)');
+  const [actLocation, setActLocation] = useState('FPU Jangkrik');
   const [actDesc, setActDesc] = useState('');
   const [actResults, setActResults] = useState('');
   const [actEquip, setActEquip] = useState('');

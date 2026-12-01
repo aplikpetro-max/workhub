@@ -76,7 +76,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setTime(now);
       setCategory('Production Monitoring');
       setTitle('');
-      setLocation('CPP Handil / Tambora');
+      setLocation('FPU Jangkrik');
       setDescription('');
       setWorkResults('');
       setRelatedEquipment('');
@@ -301,7 +301,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Separator V-101 Train-1 CPP"
+                placeholder="FPU Jangkrik"
                 className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
               />
             </div>

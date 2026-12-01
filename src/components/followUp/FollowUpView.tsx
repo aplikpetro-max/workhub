@@ -14,6 +14,8 @@ import {
   Trash2,
   ExternalLink,
   Link2,
+  X,
+  Check,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -49,6 +51,16 @@ export const FollowUpView: React.FC = () => {
   const [selectedPic, setSelectedPic] = useState<string>('ALL');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
 
+  // Date Filters
+  type DateFilterMode = 'all' | 'specific' | 'range';
+  type DateFilterBasis = 'either' | 'startDate' | 'dueDate';
+  const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>('all');
+  const [dateFilterBasis, setDateFilterBasis] = useState<DateFilterBasis>('either');
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [customDatePick, setCustomDatePick] = useState<string>('');
+  const [rangeStart, setRangeStart] = useState<string>('');
+  const [rangeEnd, setRangeEnd] = useState<string>('');
+
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFollowUp, setEditingFollowUp] = useState<FollowUpRecord | null>(null);
@@ -71,6 +83,58 @@ export const FollowUpView: React.FC = () => {
     return Array.from(s).sort();
   }, [followUps]);
 
+  const getRecordDates = (f: FollowUpRecord, basis: DateFilterBasis): string[] => {
+    const start = f.startDate ? f.startDate.slice(0, 10) : '';
+    const due = f.dueDate ? f.dueDate.slice(0, 10) : '';
+    if (basis === 'startDate') return start ? [start] : [];
+    if (basis === 'dueDate') return due ? [due] : [];
+    return Array.from(new Set([start, due].filter(Boolean)));
+  };
+
+  // Available dates & item counts sorted newest first
+  const availableDateEntries = useMemo(() => {
+    const counts = new Map<string, number>();
+    followUps.forEach((f) => {
+      getRecordDates(f, dateFilterBasis).forEach((d) => {
+        counts.set(d, (counts.get(d) || 0) + 1);
+      });
+    });
+    selectedDates.forEach((d) => {
+      if (!counts.has(d)) counts.set(d, 0);
+    });
+    return Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [followUps, dateFilterBasis, selectedDates]);
+
+  const formatDateChip = (ymd: string) => {
+    const parts = ymd.split('-');
+    if (parts.length !== 3) return ymd;
+    const [y, m, d] = parts;
+    const idx = Number(m) - 1;
+    const monthsId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mName = (language === 'id' ? monthsId : monthsEn)[idx] || m;
+    return `${d} ${mName} ${y}`;
+  };
+
+  const toggleSelectedDate = (dateStr: string) => {
+    if (!dateStr) return;
+    setSelectedDates((prev) =>
+      prev.includes(dateStr) ? prev.filter((d) => d !== dateStr) : [...prev, dateStr].sort((a, b) => b.localeCompare(a))
+    );
+  };
+
+  const resetDateFilter = () => {
+    setDateFilterMode('all');
+    setSelectedDates([]);
+    setCustomDatePick('');
+    setRangeStart('');
+    setRangeEnd('');
+  };
+
+  const isDateFilterActive =
+    (dateFilterMode === 'specific' && selectedDates.length > 0) ||
+    (dateFilterMode === 'range' && Boolean(rangeStart || rangeEnd));
+
   // Filtered follow-ups
   const filteredFollowUps = useMemo(() => {
     return followUps.filter((f) => {
@@ -89,9 +153,33 @@ export const FollowUpView: React.FC = () => {
       if (selectedPriority !== 'ALL' && f.priority !== selectedPriority) return false;
       if (selectedPic !== 'ALL' && f.pic !== selectedPic) return false;
       if (selectedDept !== 'ALL' && f.department !== selectedDept) return false;
+
+      if (dateFilterMode === 'specific' && selectedDates.length > 0) {
+        const recordDates = getRecordDates(f, dateFilterBasis);
+        if (!recordDates.some((d) => selectedDates.includes(d))) return false;
+      } else if (dateFilterMode === 'range' && (rangeStart || rangeEnd)) {
+        const recordDates = getRecordDates(f, dateFilterBasis);
+        const matchesRange = recordDates.some(
+          (d) => (!rangeStart || d >= rangeStart) && (!rangeEnd || d <= rangeEnd)
+        );
+        if (!matchesRange) return false;
+      }
+
       return true;
     });
-  }, [followUps, searchQuery, selectedStatus, selectedPriority, selectedPic, selectedDept]);
+  }, [
+    followUps,
+    searchQuery,
+    selectedStatus,
+    selectedPriority,
+    selectedPic,
+    selectedDept,
+    dateFilterMode,
+    dateFilterBasis,
+    selectedDates,
+    rangeStart,
+    rangeEnd,
+  ]);
 
   const overdueItems = followUps.filter((f) => f.status === 'Overdue');
 
@@ -450,6 +538,206 @@ export const FollowUpView: React.FC = () => {
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Date Filter Controls */}
+        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <CalendarIcon className="h-3.5 w-3.5 text-teal-500" />
+                <span>{language === 'id' ? 'Filter Tanggal:' : 'Date Filter:'}</span>
+              </div>
+
+              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setDateFilterMode('all')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    dateFilterMode === 'all'
+                      ? 'bg-teal-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {language === 'id' ? 'Semua Tanggal' : 'All Dates'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateFilterMode('specific')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    dateFilterMode === 'specific'
+                      ? 'bg-teal-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {language === 'id' ? 'Pilih Tanggal' : 'Pick Dates'}
+                  {selectedDates.length > 0 && ` (${selectedDates.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateFilterMode('range')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    dateFilterMode === 'range'
+                      ? 'bg-teal-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {language === 'id' ? 'Rentang Tanggal' : 'Date Range'}
+                </button>
+              </div>
+
+              <select
+                value={dateFilterBasis}
+                onChange={(e) => setDateFilterBasis(e.target.value as 'either' | 'startDate' | 'dueDate')}
+                aria-label="Date basis"
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-200 focus:border-teal-500 focus:outline-none"
+              >
+                <option value="either">
+                  {language === 'id' ? 'Patokan: Tanggal Mulai / Due Date' : 'Basis: Start / Due Date'}
+                </option>
+                <option value="startDate">
+                  {language === 'id' ? 'Patokan: Tanggal Mulai' : 'Basis: Start Date'}
+                </option>
+                <option value="dueDate">
+                  {language === 'id' ? 'Patokan: Batas Waktu (Due Date)' : 'Basis: Due Date'}
+                </option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-slate-500 dark:text-slate-400">
+                {language === 'id'
+                  ? `Menampilkan ${filteredFollowUps.length} dari ${followUps.length} item`
+                  : `Showing ${filteredFollowUps.length} of ${followUps.length} items`}
+              </span>
+              {isDateFilterActive && (
+                <button
+                  type="button"
+                  onClick={resetDateFilter}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 font-medium text-slate-600 dark:text-slate-300 hover:border-rose-400 hover:text-rose-500 transition-colors"
+                >
+                  <X className="h-3 w-3" />
+                  <span>{language === 'id' ? 'Reset Tanggal' : 'Clear Dates'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {dateFilterMode === 'specific' && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={customDatePick}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomDatePick(val);
+                    if (val && !selectedDates.includes(val)) {
+                      setSelectedDates((prev) => [...prev, val].sort((a, b) => b.localeCompare(a)));
+                    }
+                  }}
+                  aria-label="Tambah tanggal filter"
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+
+              {availableDateEntries.length === 0 ? (
+                <span className="text-[11px] text-slate-400">
+                  {language === 'id' ? 'Belum ada tanggal pada data Action Tracker.' : 'No dates available yet.'}
+                </span>
+              ) : (
+                availableDateEntries.map(([dateStr, count]) => {
+                  const active = selectedDates.includes(dateStr);
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      onClick={() => toggleSelectedDate(dateStr)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'border-teal-500 bg-teal-600 text-white shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-teal-400'
+                      }`}
+                    >
+                      {active && <Check className="h-3 w-3 shrink-0" />}
+                      <span>{formatDateChip(dateStr)}</span>
+                      <span
+                        className={`text-[10px] font-mono ${
+                          active ? 'text-teal-100' : 'text-slate-400'
+                        }`}
+                      >
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+
+              {selectedDates.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDates([])}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] text-slate-500 hover:text-rose-500 transition-colors"
+                >
+                  {language === 'id' ? 'Kosongkan Pilihan' : 'Clear Selection'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {dateFilterMode === 'range' && (
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {language === 'id' ? 'Dari:' : 'From:'}
+                </span>
+                <input
+                  type="date"
+                  value={rangeStart}
+                  onChange={(e) => setRangeStart(e.target.value)}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {language === 'id' ? 'Sampai:' : 'To:'}
+                </span>
+                <input
+                  type="date"
+                  value={rangeEnd}
+                  onChange={(e) => setRangeEnd(e.target.value)}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const d = new Date();
+                  const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  setRangeStart(ymd);
+                  setRangeEnd(ymd);
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-teal-400"
+              >
+                {language === 'id' ? 'Hari Ini' : 'Today'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const end = new Date();
+                  const start = new Date();
+                  start.setDate(end.getDate() - 6);
+                  const fmt = (dt: Date) =>
+                    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                  setRangeStart(fmt(start));
+                  setRangeEnd(fmt(end));
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-teal-400"
+              >
+                {language === 'id' ? '7 Hari Terakhir' : 'Last 7 Days'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
