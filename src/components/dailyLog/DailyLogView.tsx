@@ -20,6 +20,7 @@ import {
   Sparkles,
   ArrowRight,
   RefreshCw,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -51,6 +52,7 @@ export const DailyLogView: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedLocation, setSelectedLocation] = useState<string>('ALL');
+  const [handoverOnly, setHandoverOnly] = useState(false);
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'custom'>('all');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -141,6 +143,11 @@ export const DailyLogView: React.FC = () => {
           return false;
         }
 
+        // Handover filter
+        if (handoverOnly && !a.includeInHandover) {
+          return false;
+        }
+
         // Date bounds
         if (dateBounds) {
           if (a.activityDate < dateBounds.start || a.activityDate > dateBounds.end) {
@@ -163,6 +170,7 @@ export const DailyLogView: React.FC = () => {
     selectedCategory,
     selectedStatus,
     selectedLocation,
+    handoverOnly,
     dateBounds,
     sortOrder,
   ]);
@@ -574,7 +582,20 @@ export const DailyLogView: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setHandoverOnly((prev) => !prev)}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium border transition-colors ${
+                handoverOnly
+                  ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-semibold'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <ArrowRightLeft className="h-3 w-3" />
+              <span>{language === 'id' ? 'Hanya Handover' : 'Handover Only'}</span>
+            </button>
+
             {/* Sort direction */}
             <button
               type="button"
@@ -656,6 +677,15 @@ export const DailyLogView: React.FC = () => {
                             <span>{act.category}</span>
                             <span>·</span>
                             <span className={getPriorityStyle(act.priority)}>{act.priority}</span>
+                            {act.includeInHandover && (
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-400">
+                                  <ArrowRightLeft className="h-2.5 w-2.5" />
+                                  <span>Handover</span>
+                                </span>
+                              </>
+                            )}
                           </div>
                           <div className="font-semibold text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
                             {act.title}
@@ -813,6 +843,12 @@ export const DailyLogView: React.FC = () => {
                           <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                             {act.category}
                           </span>
+                          {act.includeInHandover && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                              <ArrowRightLeft className="h-3 w-3" />
+                              <span>Handover</span>
+                            </span>
+                          )}
                         </div>
                         <div>{getStatusBadge(act.status)}</div>
                       </div>

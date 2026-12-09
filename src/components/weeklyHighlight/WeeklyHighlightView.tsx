@@ -15,6 +15,7 @@ import {
   Layers,
   AlertCircle,
   RefreshCw,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -25,6 +26,7 @@ import {
 import { generateReport } from '../../services/reportGenerator';
 import { PrintableReport } from './PrintableReport';
 import { ReportHistoryModal } from './ReportHistoryModal';
+import { HandoverSummaryPanel } from './HandoverSummaryPanel';
 
 function toLocalYMD(d: Date): string {
   const y = d.getFullYear();
@@ -59,12 +61,19 @@ export const WeeklyHighlightView: React.FC = () => {
     hse,
     meetings,
     reports,
+    saveActivity,
     saveReport,
     deleteReport,
     language: appLanguage,
     userProfile,
     setCurrentModule,
   } = useApp();
+
+  const [sectionMode, setSectionMode] = useState<'report' | 'handover'>('report');
+  const handoverCount = useMemo(
+    () => activities.filter((a) => Boolean(a.includeInHandover)).length,
+    [activities]
+  );
 
   // Date range defaults: current week Monday to Sunday (local time)
   const [startDate, setStartDate] = useState(() => {
@@ -363,12 +372,13 @@ p, li { font-size: 11pt; }
 
   return (
     <div className="space-y-6">
-      {/* Hidden printable report component for window.print() */}
-      <PrintableReport report={compiledReportForPrint} userProfile={userProfile} />
+      {/* Hidden printable report component for window.print() when Weekly Report tab is active */}
+      {sectionMode === 'report' && (
+        <PrintableReport report={compiledReportForPrint} userProfile={userProfile} />
+      )}
 
-      {/* Screen view */}
-      <div className="no-print space-y-6">
-        {/* Header */}
+      {/* Top Header & Section Switcher */}
+      <div className="no-print space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -376,31 +386,84 @@ p, li { font-size: 11pt; }
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {appLanguage === 'id'
-                ? 'Mesin kompilasi otomatis dari log harian, tindak lanjut, laboratorium, peralatan, dan HSE.'
-                : 'Automated synthesis engine querying daily logs, follow-ups, lab metrics, equipment, and HSE.'}
+                ? 'Mesin kompilasi otomatis laporan mingguan dan rangkuman handover shift/kru.'
+                : 'Automated weekly report compiler and operational shift handover summary.'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsHistoryOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              <History className="h-3.5 w-3.5" />
-              <span>{appLanguage === 'id' ? 'Arsip Laporan' : 'Archive'} ({reports.length})</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sub-menu switcher: Weekly Report vs Handover Summary */}
+            <div className="flex items-center p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setSectionMode('report')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  sectionMode === 'report'
+                    ? 'bg-white dark:bg-slate-800 text-teal-600 dark:text-teal-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>{appLanguage === 'id' ? 'Laporan Mingguan' : 'Weekly Report'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSectionMode('handover')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  sectionMode === 'handover'
+                    ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                <span>{appLanguage === 'id' ? 'Rangkuman Handover' : 'Handover Summary'}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
+                    sectionMode === 'handover'
+                      ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {handoverCount}
+                </span>
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={handleGenerate}
-              className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{appLanguage === 'id' ? 'Generate Ulang' : 'Re-Generate'}</span>
-            </button>
+            {sectionMode === 'report' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsHistoryOpen(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <History className="h-3.5 w-3.5" />
+                  <span>{appLanguage === 'id' ? 'Arsip Laporan' : 'Archive'} ({reports.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{appLanguage === 'id' ? 'Generate Ulang' : 'Re-Generate'}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
+      </div>
+
+      {sectionMode === 'handover' ? (
+        <HandoverSummaryPanel
+          activities={activities}
+          userProfile={userProfile}
+          language={appLanguage}
+          onUpdateActivity={saveActivity}
+          onOpenDailyLog={() => setCurrentModule('daily-log')}
+        />
+      ) : (
+        <div className="no-print space-y-6">
 
         {/* Configuration Bar */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
@@ -885,7 +948,8 @@ p, li { font-size: 11pt; }
             />
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* History Archive Modal */}
       <ReportHistoryModal

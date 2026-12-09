@@ -43,6 +43,8 @@ export interface ActivityRecord {
   priority: Priority;
   attachments?: ActivityAttachment[];
   additionalNotes?: string;
+  includeInHandover?: boolean;
+  handoverNotes?: string;
   createdAt: string;
   updatedAt: string;
 }

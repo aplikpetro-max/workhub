@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   Users,
   Check,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -49,6 +50,8 @@ export const QuickAddModal: React.FC = () => {
     if (isQuickAddOpen) {
       setActiveTab(quickAddInitialType);
       setSuccessToast(false);
+      setActIncludeInHandover(false);
+      setActHandoverNotes('');
     }
   }, [isQuickAddOpen, quickAddInitialType]);
 
@@ -68,6 +71,8 @@ export const QuickAddModal: React.FC = () => {
   const [actPerson, setActPerson] = useState(userProfile?.title || 'Production Ops');
   const [actPriority, setActPriority] = useState<Priority>('Medium');
   const [actStatus, setActStatus] = useState<ActivityStatus>('Completed');
+  const [actIncludeInHandover, setActIncludeInHandover] = useState(false);
+  const [actHandoverNotes, setActHandoverNotes] = useState('');
 
   // 2. Follow-Up Form
   const [fuTitle, setFuTitle] = useState('');
@@ -141,6 +146,8 @@ export const QuickAddModal: React.FC = () => {
           relatedPersonOrDept: actPerson,
           status: actStatus,
           priority: actPriority,
+          includeInHandover: actIncludeInHandover,
+          handoverNotes: actIncludeInHandover && actHandoverNotes.trim() ? actHandoverNotes.trim() : undefined,
           createdAt: nowIso,
           updatedAt: nowIso,
         };
@@ -483,6 +490,40 @@ export const QuickAddModal: React.FC = () => {
                         <option value="Scheduled">Scheduled</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div className="rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
+                    <label className="flex items-start gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={actIncludeInHandover}
+                        onChange={(e) => setActIncludeInHandover(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div className="flex-1">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <ArrowRightLeft className="h-3.5 w-3.5 text-indigo-500" />
+                          <span>
+                            {language === 'id'
+                              ? 'Masukkan Aktivitas ini ke Handover (Weekly Highlight)'
+                              : 'Include Activity in Handover Summary'}
+                          </span>
+                        </span>
+                      </div>
+                    </label>
+                    {actIncludeInHandover && (
+                      <input
+                        type="text"
+                        value={actHandoverNotes}
+                        onChange={(e) => setActHandoverNotes(e.target.value)}
+                        placeholder={
+                          language === 'id'
+                            ? 'Catatan khusus handover (opsional)...'
+                            : 'Optional handover note...'
+                        }
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                      />
+                    )}
                   </div>
                 </>
               )}

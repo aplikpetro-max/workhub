@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Upload, Trash2, FileText, Image as ImageIcon, CheckSquare } from 'lucide-react';
+import { X, Upload, Trash2, FileText, Image as ImageIcon, CheckSquare, ArrowRightLeft } from 'lucide-react';
 import {
   ActivityRecord,
   FollowUpRecord,
@@ -45,6 +45,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const [priority, setPriority] = useState<Priority>('Medium');
   const [additionalNotes, setAdditionalNotes] = useState('');
   const [attachments, setAttachments] = useState<ActivityAttachment[]>([]);
+  const [includeInHandover, setIncludeInHandover] = useState(false);
+  const [handoverNotes, setHandoverNotes] = useState('');
   const [createFollowUp, setCreateFollowUp] = useState(false);
   const [followUpDueDate, setFollowUpDueDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,6 +70,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setPriority(activityToEdit.priority);
       setAdditionalNotes(activityToEdit.additionalNotes || '');
       setAttachments(activityToEdit.attachments || []);
+      setIncludeInHandover(Boolean(activityToEdit.includeInHandover));
+      setHandoverNotes(activityToEdit.handoverNotes || '');
       setCreateFollowUp(false);
     } else {
       const today = toLocalYMD(new Date());
@@ -85,6 +89,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       setPriority('Medium');
       setAdditionalNotes('');
       setAttachments([]);
+      setIncludeInHandover(false);
+      setHandoverNotes('');
       setCreateFollowUp(false);
     }
   }, [activityToEdit, isOpen, userProfile]);
@@ -148,6 +154,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
       priority,
       attachments,
       additionalNotes: additionalNotes.trim() || undefined,
+      includeInHandover,
+      handoverNotes: includeInHandover && handoverNotes.trim() ? handoverNotes.trim() : undefined,
       createdAt: activityToEdit ? activityToEdit.createdAt : nowIso,
       updatedAt: nowIso,
     };
@@ -451,6 +459,59 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Include in Handover Summary Option */}
+          <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3.5 space-y-2.5">
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeInHandover}
+                onChange={(e) => setIncludeInHandover(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500"
+              />
+              <div className="flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ArrowRightLeft className="h-3.5 w-3.5 text-indigo-500" />
+                    <span>
+                      {language === 'id'
+                        ? 'Masukkan Aktivitas ini ke Handover'
+                        : 'Include this Activity in Handover'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                    ({language === 'id' ? 'Otomatis masuk menu Rangkuman Handover' : 'Syncs to Weekly Highlight Handover'})
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {language === 'id'
+                    ? 'Tandai aktivitas ini agar masuk ke menu khusus Rangkuman Handover di Weekly Highlight untuk serah terima shift/kru.'
+                    : 'Flags this activity so it is compiled into the dedicated Handover Summary section in Weekly Highlight.'}
+                </p>
+              </div>
+            </label>
+
+            {includeInHandover && (
+              <div className="pl-6 pt-1">
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {language === 'id'
+                    ? 'Poin / Catatan Khusus Handover (Opsional — jika kosong akan memakai Hasil Kerja)'
+                    : 'Specific Handover Note (Optional — defaults to Work Results if blank)'}
+                </label>
+                <input
+                  type="text"
+                  value={handoverNotes}
+                  onChange={(e) => setHandoverNotes(e.target.value)}
+                  placeholder={
+                    language === 'id'
+                      ? 'e.g. Lanjutkan monitoring pressure drop V-101 pada shift berikutnya...'
+                      : 'e.g. Continue monitoring V-101 pressure drop on incoming shift...'
+                  }
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            )}
           </div>
 
           {/* Optional Direct Sync to Action Tracker */}

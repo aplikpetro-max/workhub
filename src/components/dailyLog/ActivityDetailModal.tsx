@@ -9,6 +9,7 @@ import {
   Wrench,
   User,
   Paperclip,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { ActivityRecord } from '../../types';
 import { useApp } from '../../context/AppContext';
@@ -159,6 +160,19 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 italic">
                 {activity.additionalNotes}
+              </p>
+            </div>
+          )}
+
+          {/* Handover Status */}
+          {activity.includeInHandover && (
+            <div className="rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1 flex items-center gap-1.5">
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                <span>{language === 'id' ? 'Masuk Rangkuman Handover' : 'Included in Handover Summary'}</span>
+              </h4>
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                {activity.handoverNotes || activity.workResults || activity.description}
               </p>
             </div>
           )}
