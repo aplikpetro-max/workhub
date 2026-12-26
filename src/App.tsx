@@ -15,6 +15,8 @@ import { DailyLogView } from './components/dailyLog/DailyLogView';
 import { FollowUpView } from './components/followUp/FollowUpView';
 import { WeeklyHighlightView } from './components/weeklyHighlight/WeeklyHighlightView';
 import { LabMonitoringView } from './components/labMonitoring/LabMonitoringView';
+import { MaterialInventoryView } from './components/inventory/MaterialInventoryView';
+import { SampleReceivingView } from './components/sampleReceiving/SampleReceivingView';
 import { EquipmentView } from './components/equipment/EquipmentView';
 import { HSEView } from './components/hse/HSEView';
 import { MeetingsView } from './components/meetings/MeetingsView';
@@ -35,6 +37,10 @@ const MainLayout: React.FC = () => {
         return <WeeklyHighlightView />;
       case 'lab-monitoring':
         return <LabMonitoringView />;
+      case 'sample-receiving':
+        return <SampleReceivingView />;
+      case 'material-inventory':
+        return <MaterialInventoryView />;
       case 'equipment':
         return <EquipmentView />;
       case 'hse':

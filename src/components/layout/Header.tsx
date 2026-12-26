@@ -59,6 +59,10 @@ export const Header: React.FC = () => {
         return language === 'id' ? 'Generator Sorotan Mingguan' : 'Weekly Highlight Generator';
       case 'lab-monitoring':
         return language === 'id' ? 'Pemantauan Laboratorium & Produksi' : 'Laboratory & Production Monitoring';
+      case 'sample-receiving':
+        return language === 'id' ? 'Receiving & Registrasi Sampel' : 'Sample Receiving & Register';
+      case 'material-inventory':
+        return language === 'id' ? 'Inventori Material & Logistik Lab' : 'Material Inventory & Logistics';
       case 'equipment':
         return language === 'id' ? 'Log Peralatan & Troubleshooting' : 'Equipment & Maintenance Log';
       case 'hse':

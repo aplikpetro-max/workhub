@@ -280,3 +280,127 @@ export interface DashboardStats {
   criticalIssues: number;
   completionRate: number;
 }
+
+export type MaterialStatus = 'RECEIVED' | 'DELIVERED';
+
+export type MaterialCondition = 'OK' | 'Damaged' | 'Leaking' | 'Expired';
+
+export type MaterialCategory =
+  | 'Chemical'
+  | 'Reagent'
+  | 'Glassware'
+  | 'Consumable'
+  | 'Equipment'
+  | 'Sample Container'
+  | 'PPE'
+  | 'Other';
+
+export type MaterialHazardClass =
+  | 'Non-Hazardous'
+  | 'Flammable'
+  | 'Corrosive'
+  | 'Toxic'
+  | 'Oxidizer'
+  | 'Irritant';
+
+export interface MaterialInventoryRecord {
+  id: string;
+  docNo: string; // e.g. "1212"
+  status: MaterialStatus;
+  material: string;
+  category: MaterialCategory;
+  qty: number;
+  unit: string; // e.g. "box", "ea", "Bottle", "L", "kg"
+  date: string; // YYYY-MM-DD
+  fromLocation: string; // e.g. "ORF", "FPU"
+  attention: string; // *ATN e.g. "DENI/ASMI"
+  goToLocation: string; // e.g. "FPU", "ORF", "Intertek"
+  signBy: string; // e.g. "REVY/APLIK"
+  condition: MaterialCondition;
+  remarks?: string;
+  cabinet?: string; // e.g. "Lemari 24", "Lemari 20", "FPU Lab"
+  hazardClass?: MaterialHazardClass;
+  batchOrLot?: string;
+  expiryDate?: string; // YYYY-MM-DD
+  minStock?: number;
+  logisticsTransport?: string; // e.g. "Boat Suberco", "JNE"
+  mttNumber?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManifestItemSnapshot {
+  materialId: string;
+  docNo: string;
+  material: string;
+  qty: number;
+  unit: string;
+  condition: MaterialCondition;
+  remarks?: string;
+}
+
+export interface ManifestRecord {
+  id: string;
+  manifestNo: string; // e.g. "MTT-2026-0001"
+  date: string; // YYYY-MM-DD
+  transportMode: string; // e.g. "Boat Suberco", "JNE", "Crew Boat"
+  fromLocation: string;
+  toLocation: string;
+  attention: string;
+  preparedBy: string;
+  receivedBy?: string;
+  notes?: string;
+  itemIds: string[];
+  itemsSnapshot: ManifestItemSnapshot[];
+  status: 'Draft' | 'Issued' | 'Delivered';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SampleReceivingStatus =
+  | 'Pending Registration'
+  | 'Registered'
+  | 'In Analysis'
+  | 'Completed'
+  | 'Dispatched'
+  | 'Delivered'
+  | 'Rejected';
+
+export type SampleReceivingCondition =
+  | 'OK'
+  | 'Intact Seal'
+  | 'Leaking'
+  | 'Damaged'
+  | 'Insufficient Volume';
+
+export type SampleReceivingPriority = 'Routine' | 'Urgent' | 'Critical';
+
+export interface SampleReceivingRecord {
+  id: string;
+  registerNo: string; // Unique lab register number e.g. "REG-2026-0001"
+  sampleId: string; // Client / field sample tag e.g. "SAMP-2026-001"
+  receivedDate: string; // YYYY-MM-DD
+  receivedTime: string; // HH:mm
+  samplingDate?: string; // YYYY-MM-DD
+  samplingTime?: string; // HH:mm
+  originFacility: string; // e.g. "FPU Jangkrik", "ORF", "Wellhead"
+  samplingPoint: string; // e.g. "Separator V-101 Oil Outlet"
+  sampleType: SampleType;
+  otherSampleType?: string;
+  containerType: string; // e.g. "Glass Bottle 1L", "Jerrycan 5L", "Gas Cylinder"
+  qty: number;
+  unit: string; // e.g. "Bottle", "Can", "Cylinder", "pcs"
+  submittedBy: string; // Sender / courier / boat crew
+  transportRef?: string; // e.g. "Boat Suberco / MTT-2026-0001"
+  receivedBy: string; // Lab receiver / registrar
+  condition: SampleReceivingCondition;
+  storageLocation?: string; // e.g. "Cooler Box Biru", "Chiller Lab", "Lemari 24"
+  requestedParameters: string[];
+  priority: SampleReceivingPriority;
+  status: SampleReceivingStatus;
+  remarks?: string;
+  linkedSamplingPointId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

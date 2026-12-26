@@ -10,6 +10,9 @@ import {
   MeetingRecord,
   WeeklyReportRecord,
   UserProfile,
+  MaterialInventoryRecord,
+  ManifestRecord,
+  SampleReceivingRecord,
 } from '../types';
 import {
   defaultUserProfile,
@@ -24,7 +27,7 @@ import {
 } from './sampleData';
 
 const DB_NAME = 'WorkHub_DB';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -77,6 +80,22 @@ export async function getDB(): Promise<IDBPDatabase> {
         }
         if (!db.objectStoreNames.contains('profile')) {
           db.createObjectStore('profile', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('materialInventory')) {
+          const invStore = db.createObjectStore('materialInventory', { keyPath: 'id' });
+          invStore.createIndex('by-date', 'date');
+          invStore.createIndex('by-status', 'status');
+          invStore.createIndex('by-cabinet', 'cabinet');
+        }
+        if (!db.objectStoreNames.contains('manifests')) {
+          const manStore = db.createObjectStore('manifests', { keyPath: 'id' });
+          manStore.createIndex('by-date', 'date');
+        }
+        if (!db.objectStoreNames.contains('sampleReceivings')) {
+          const srStore = db.createObjectStore('sampleReceivings', { keyPath: 'id' });
+          srStore.createIndex('by-received-date', 'receivedDate');
+          srStore.createIndex('by-status', 'status');
+          srStore.createIndex('by-register-no', 'registerNo');
         }
       },
     });
@@ -454,10 +473,96 @@ export async function saveUserProfile(profile: UserProfile): Promise<void> {
   await db.put('profile', { key: 'current', ...profile });
 }
 
+// MATERIAL INVENTORY CRUD
+export async function getAllMaterialInventory(): Promise<MaterialInventoryRecord[]> {
+  const db = await getDB();
+  const list = await db.getAll('materialInventory');
+  return list.sort((a, b) => {
+    const numA = parseInt(a.docNo, 10);
+    const numB = parseInt(b.docNo, 10);
+    if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
+      return numB - numA;
+    }
+    return b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
+export async function saveMaterialInventory(record: MaterialInventoryRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('materialInventory', record);
+}
+
+export async function saveManyMaterialInventory(records: MaterialInventoryRecord[]): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('materialInventory', 'readwrite');
+  for (const r of records) {
+    await tx.objectStore('materialInventory').put(r);
+  }
+  await tx.done;
+}
+
+export async function deleteMaterialInventory(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('materialInventory', id);
+}
+
+// MANIFEST / SURAT JALAN (MTT) CRUD
+export async function getAllManifests(): Promise<ManifestRecord[]> {
+  const db = await getDB();
+  const list = await db.getAll('manifests');
+  return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveManifest(record: ManifestRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('manifests', record);
+}
+
+export async function deleteManifest(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('manifests', id);
+}
+
+// SAMPLE RECEIVING & REGISTER CRUD
+export async function getAllSampleReceivings(): Promise<SampleReceivingRecord[]> {
+  const db = await getDB();
+  const list = await db.getAll('sampleReceivings');
+  return list.sort(
+    (a, b) =>
+      `${b.receivedDate}T${b.receivedTime || '00:00'}`.localeCompare(
+        `${a.receivedDate}T${a.receivedTime || '00:00'}`
+      ) || b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+export async function saveSampleReceiving(record: SampleReceivingRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('sampleReceivings', record);
+}
+
+export async function deleteSampleReceiving(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('sampleReceivings', id);
+}
+
 // EXPORT / IMPORT DATABASE (BACKUP & RESTORE)
 export async function exportDatabaseBackup(): Promise<string> {
   const db = await getDB();
-  const [activities, followUps, labRecords, samplingPoints, labTemplates, equipment, hse, meetings, reports, profile] = await Promise.all([
+  const [
+    activities,
+    followUps,
+    labRecords,
+    samplingPoints,
+    labTemplates,
+    equipment,
+    hse,
+    meetings,
+    reports,
+    profile,
+    materialInventory,
+    manifests,
+    sampleReceivings,
+  ] = await Promise.all([
     db.getAll('activities'),
     db.getAll('followUps'),
     db.getAll('labRecords'),
@@ -468,11 +573,14 @@ export async function exportDatabaseBackup(): Promise<string> {
     db.getAll('meetings'),
     db.getAll('reports'),
     db.getAll('profile'),
+    db.getAll('materialInventory'),
+    db.getAll('manifests'),
+    db.getAll('sampleReceivings'),
   ]);
 
   const backupObject = {
     appName: 'WorkHub',
-    version: '2.1.0',
+    version: '2.2.0',
     exportedAt: new Date().toISOString(),
     data: {
       activities,
@@ -485,6 +593,9 @@ export async function exportDatabaseBackup(): Promise<string> {
       meetings,
       reports,
       profile,
+      materialInventory,
+      manifests,
+      sampleReceivings,
     },
   };
 
@@ -500,7 +611,21 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
 
     const db = await getDB();
     const tx = db.transaction(
-      ['activities', 'followUps', 'labRecords', 'samplingPoints', 'labTemplates', 'equipment', 'hse', 'meetings', 'reports', 'profile'],
+      [
+        'activities',
+        'followUps',
+        'labRecords',
+        'samplingPoints',
+        'labTemplates',
+        'equipment',
+        'hse',
+        'meetings',
+        'reports',
+        'profile',
+        'materialInventory',
+        'manifests',
+        'sampleReceivings',
+      ],
       'readwrite'
     );
 
@@ -516,6 +641,9 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
       tx.objectStore('meetings').clear(),
       tx.objectStore('reports').clear(),
       tx.objectStore('profile').clear(),
+      tx.objectStore('materialInventory').clear(),
+      tx.objectStore('manifests').clear(),
+      tx.objectStore('sampleReceivings').clear(),
     ]);
 
     if (Array.isArray(parsed.data.activities)) {
@@ -544,6 +672,15 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
     }
     if (Array.isArray(parsed.data.reports)) {
       for (const item of parsed.data.reports) await tx.objectStore('reports').put(item);
+    }
+    if (Array.isArray(parsed.data.materialInventory)) {
+      for (const item of parsed.data.materialInventory) await tx.objectStore('materialInventory').put(item);
+    }
+    if (Array.isArray(parsed.data.manifests)) {
+      for (const item of parsed.data.manifests) await tx.objectStore('manifests').put(item);
+    }
+    if (Array.isArray(parsed.data.sampleReceivings)) {
+      for (const item of parsed.data.sampleReceivings) await tx.objectStore('sampleReceivings').put(item);
     }
     if (Array.isArray(parsed.data.profile) && parsed.data.profile.length > 0) {
       for (const item of parsed.data.profile) await tx.objectStore('profile').put(item);

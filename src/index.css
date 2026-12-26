@@ -70,4 +70,26 @@
     margin: 0 !important;
     overflow: visible !important;
   }
+
+  body.printing-inventory-doc * {
+    visibility: hidden !important;
+  }
+
+  body.printing-inventory-doc #inventory-print-root,
+  body.printing-inventory-doc #inventory-print-root * {
+    visibility: visible !important;
+  }
+
+  body.printing-inventory-doc #inventory-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    z-index: 99999 !important;
+    padding: 16px !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
 }

@@ -12,6 +12,8 @@ import {
   Flame,
   ChevronLeft,
   ChevronRight,
+  Boxes,
+  PackageCheck,
 } from 'lucide-react';
 import { useApp, NavModule } from '../../context/AppContext';
 
@@ -25,11 +27,26 @@ export const Sidebar: React.FC = () => {
     followUps,
     labRecords,
     activities,
+    materialInventory,
+    sampleReceivings,
   } = useApp();
 
   const overdueCount = followUps.filter((f) => f.status === 'Overdue').length;
   const outOfSpecCount = labRecords.filter((l) => l.status === 'Out of Spec').length;
   const totalActivitiesCount = activities.length;
+  const pendingSamplesCount = sampleReceivings.filter(
+    (s) => s.status === 'Pending Registration'
+  ).length;
+  const inventoryWarningCount = materialInventory.filter((m) => {
+    if (m.condition === 'Expired') return true;
+    if (m.expiryDate) {
+      const days = Math.ceil(
+        (new Date(`${m.expiryDate}T00:00:00`).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+      );
+      if (days <= 90) return true;
+    }
+    return false;
+  }).length;
 
   interface NavItem {
     id: NavModule;
@@ -76,6 +93,22 @@ export const Sidebar: React.FC = () => {
       icon: FlaskConical,
       badge: outOfSpecCount > 0 ? outOfSpecCount : undefined,
       badgeVariant: 'warning',
+    },
+    {
+      id: 'sample-receiving',
+      labelId: 'Receiving Sampel',
+      labelEn: 'Sample Receiving',
+      icon: PackageCheck,
+      badge: pendingSamplesCount > 0 ? pendingSamplesCount : sampleReceivings.length || undefined,
+      badgeVariant: pendingSamplesCount > 0 ? 'warning' : 'neutral',
+    },
+    {
+      id: 'material-inventory',
+      labelId: 'Inventori & Logistik',
+      labelEn: 'Material & Logistics',
+      icon: Boxes,
+      badge: inventoryWarningCount > 0 ? inventoryWarningCount : materialInventory.length || undefined,
+      badgeVariant: inventoryWarningCount > 0 ? 'warning' : 'neutral',
     },
     {
       id: 'equipment',

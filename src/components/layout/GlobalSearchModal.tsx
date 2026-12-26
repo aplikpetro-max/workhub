@@ -9,6 +9,8 @@ import {
   ShieldAlert,
   Users,
   ArrowRight,
+  Boxes,
+  PackageCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -22,6 +24,8 @@ export const GlobalSearchModal: React.FC = () => {
     equipment,
     hse,
     meetings,
+    materialInventory,
+    sampleReceivings,
     setCurrentModule,
     language,
   } = useApp();
@@ -45,7 +49,15 @@ export const GlobalSearchModal: React.FC = () => {
       id: string;
       title: string;
       subtitle: string;
-      module: 'daily-log' | 'follow-up' | 'lab-monitoring' | 'equipment' | 'hse' | 'meetings';
+      module:
+        | 'daily-log'
+        | 'follow-up'
+        | 'lab-monitoring'
+        | 'sample-receiving'
+        | 'material-inventory'
+        | 'equipment'
+        | 'hse'
+        | 'meetings';
       category: string;
       date: string;
     }> = [];
@@ -161,8 +173,50 @@ export const GlobalSearchModal: React.FC = () => {
       }
     });
 
+    // Search sample receivings
+    sampleReceivings.forEach((s) => {
+      if (
+        s.registerNo.toLowerCase().includes(q) ||
+        s.sampleId.toLowerCase().includes(q) ||
+        s.samplingPoint.toLowerCase().includes(q) ||
+        s.originFacility.toLowerCase().includes(q) ||
+        s.receivedBy.toLowerCase().includes(q) ||
+        (s.submittedBy && s.submittedBy.toLowerCase().includes(q))
+      ) {
+        results.push({
+          id: s.id,
+          title: `${s.registerNo} — ${s.sampleId || s.samplingPoint}`,
+          subtitle: `${s.samplingPoint} (${s.originFacility}) · ${s.status}`,
+          module: 'sample-receiving',
+          category: 'Receiving',
+          date: s.receivedDate,
+        });
+      }
+    });
+
+    // Search material inventory
+    materialInventory.forEach((m) => {
+      if (
+        m.material.toLowerCase().includes(q) ||
+        String(m.docNo).toLowerCase().includes(q) ||
+        (m.cabinet && m.cabinet.toLowerCase().includes(q)) ||
+        (m.attention && m.attention.toLowerCase().includes(q)) ||
+        (m.signBy && m.signBy.toLowerCase().includes(q)) ||
+        (m.remarks && m.remarks.toLowerCase().includes(q))
+      ) {
+        results.push({
+          id: m.id,
+          title: `#${m.docNo} — ${m.material} (${m.qty} ${m.unit})`,
+          subtitle: `${m.fromLocation} → ${m.goToLocation} · ${m.status}${m.cabinet ? ` · ${m.cabinet}` : ''}`,
+          module: 'material-inventory',
+          category: 'Inventory',
+          date: m.date,
+        });
+      }
+    });
+
     return results.slice(0, 15);
-  }, [query, activities, followUps, labRecords, equipment, hse, meetings]);
+  }, [query, activities, followUps, labRecords, equipment, hse, meetings, sampleReceivings, materialInventory]);
 
   if (!isSearchOpen) return null;
 
@@ -174,6 +228,10 @@ export const GlobalSearchModal: React.FC = () => {
         return <CheckSquare className="h-4 w-4 text-emerald-400 shrink-0" />;
       case 'lab-monitoring':
         return <FlaskConical className="h-4 w-4 text-cyan-400 shrink-0" />;
+      case 'sample-receiving':
+        return <PackageCheck className="h-4 w-4 text-teal-400 shrink-0" />;
+      case 'material-inventory':
+        return <Boxes className="h-4 w-4 text-orange-400 shrink-0" />;
       case 'equipment':
         return <Wrench className="h-4 w-4 text-amber-400 shrink-0" />;
       case 'hse':

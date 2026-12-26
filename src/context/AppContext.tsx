@@ -11,6 +11,9 @@ import {
   WeeklyReportRecord,
   UserProfile,
   Language,
+  MaterialInventoryRecord,
+  ManifestRecord,
+  SampleReceivingRecord,
 } from '../types';
 import * as dbService from '../services/db';
 
@@ -20,6 +23,8 @@ export type NavModule =
   | 'follow-up'
   | 'weekly-highlight'
   | 'lab-monitoring'
+  | 'sample-receiving'
+  | 'material-inventory'
   | 'equipment'
   | 'hse'
   | 'meetings'
@@ -66,6 +71,9 @@ interface AppContextType {
   hse: HSEObservationRecord[];
   meetings: MeetingRecord[];
   reports: WeeklyReportRecord[];
+  materialInventory: MaterialInventoryRecord[];
+  manifests: ManifestRecord[];
+  sampleReceivings: SampleReceivingRecord[];
   userProfile: UserProfile;
   notifications: NotificationItem[];
   markNotificationAsRead: (id: string) => void;
@@ -106,6 +114,16 @@ interface AppContextType {
   saveReport: (rec: WeeklyReportRecord) => Promise<void>;
   deleteReport: (id: string) => Promise<void>;
 
+  saveMaterialInventory: (rec: MaterialInventoryRecord) => Promise<void>;
+  saveManyMaterialInventory: (recs: MaterialInventoryRecord[]) => Promise<void>;
+  deleteMaterialInventory: (id: string) => Promise<void>;
+
+  saveManifest: (rec: ManifestRecord) => Promise<void>;
+  deleteManifest: (id: string) => Promise<void>;
+
+  saveSampleReceiving: (rec: SampleReceivingRecord) => Promise<void>;
+  deleteSampleReceiving: (id: string) => Promise<void>;
+
   updateProfile: (prof: UserProfile) => Promise<void>;
   resetToDemo: () => Promise<void>;
 }
@@ -141,6 +159,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [hse, setHse] = useState<HSEObservationRecord[]>([]);
   const [meetings, setMeetings] = useState<MeetingRecord[]>([]);
   const [reports, setReports] = useState<WeeklyReportRecord[]>([]);
+  const [materialInventory, setMaterialInventory] = useState<MaterialInventoryRecord[]>([]);
+  const [manifests, setManifests] = useState<ManifestRecord[]>([]);
+  const [sampleReceivings, setSampleReceivings] = useState<SampleReceivingRecord[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>(dbService.getUserProfile as unknown as UserProfile);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -272,6 +293,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         mtgList,
         repList,
         prof,
+        invList,
+        manList,
+        srList,
       ] = await Promise.all([
         dbService.getAllActivities(),
         dbService.getAllFollowUps(),
@@ -283,6 +307,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         dbService.getAllMeetings(),
         dbService.getAllReports(),
         dbService.getUserProfile(),
+        dbService.getAllMaterialInventory(),
+        dbService.getAllManifests(),
+        dbService.getAllSampleReceivings(),
       ]);
 
       setActivities(actList);
@@ -294,6 +321,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setHse(hseList);
       setMeetings(mtgList);
       setReports(repList);
+      setMaterialInventory(invList);
+      setManifests(manList);
+      setSampleReceivings(srList);
       setUserProfile(prof);
 
       computeNotifications(fuList, labList, eqList);
@@ -416,6 +446,37 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     await reloadData();
   };
 
+  const saveMaterialInventory = async (rec: MaterialInventoryRecord) => {
+    await dbService.saveMaterialInventory(rec);
+    await reloadData();
+  };
+  const saveManyMaterialInventory = async (recs: MaterialInventoryRecord[]) => {
+    await dbService.saveManyMaterialInventory(recs);
+    await reloadData();
+  };
+  const deleteMaterialInventory = async (id: string) => {
+    await dbService.deleteMaterialInventory(id);
+    await reloadData();
+  };
+
+  const saveManifest = async (rec: ManifestRecord) => {
+    await dbService.saveManifest(rec);
+    await reloadData();
+  };
+  const deleteManifest = async (id: string) => {
+    await dbService.deleteManifest(id);
+    await reloadData();
+  };
+
+  const saveSampleReceiving = async (rec: SampleReceivingRecord) => {
+    await dbService.saveSampleReceiving(rec);
+    await reloadData();
+  };
+  const deleteSampleReceiving = async (id: string) => {
+    await dbService.deleteSampleReceiving(id);
+    await reloadData();
+  };
+
   const clearAllFollowUps = async () => {
     await dbService.clearAllFollowUps();
     await reloadData();
@@ -469,6 +530,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         hse,
         meetings,
         reports,
+        materialInventory,
+        manifests,
+        sampleReceivings,
         userProfile,
         notifications,
         markNotificationAsRead,
@@ -497,6 +561,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteMeeting,
         saveReport,
         deleteReport,
+        saveMaterialInventory,
+        saveManyMaterialInventory,
+        deleteMaterialInventory,
+        saveManifest,
+        deleteManifest,
+        saveSampleReceiving,
+        deleteSampleReceiving,
         updateProfile,
         resetToDemo,
       }}
