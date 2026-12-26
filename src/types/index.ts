@@ -100,6 +100,21 @@ export interface PointParameter {
   remarks?: string;
 }
 
+export type ReportSignatureRole = 'preparedBy' | 'acknowledgedBy' | 'approvedBy';
+
+export interface ReportSignatureEntry {
+  name: string;
+  title?: string;
+  signedAt?: string;
+  signatureDataUrl?: string;
+}
+
+export interface ReportApprovals {
+  preparedBy?: ReportSignatureEntry;
+  acknowledgedBy?: ReportSignatureEntry;
+  approvedBy?: ReportSignatureEntry;
+}
+
 export interface SamplingPointGroup {
   id: string; // e.g. "SMP-2026-001"
   jobType?: LabJobType; // defaults to 'Daily Routine' for legacy records
@@ -127,6 +142,7 @@ export interface SamplingPointGroup {
   additionalNotes?: string;
   sourceImageUrl?: string; // photo/scan of test sheet
   imageAttachment?: string; // base64 or url of uploaded logsheet
+  approvals?: ReportApprovals;
   createdAt: string;
   updatedAt?: string;
 }

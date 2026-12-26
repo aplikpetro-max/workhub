@@ -268,6 +268,122 @@ export function exportLabReportPDF(
         }
       },
     });
+
+    // SECTION C: Report Approval & Signatures (3 columns)
+    const afterTableY = (doc.lastAutoTable?.finalY ?? cursorY + 30) + 10;
+    const blockHeaderHeight = 6;
+    const sigBoxHeight = 42;
+    const totalSigSectionHeight = blockHeaderHeight + sigBoxHeight;
+    let sigY = afterTableY;
+
+    if (sigY + totalSigSectionHeight > pageHeight - 16) {
+      doc.addPage('a4', orientation);
+      sigY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(13, 148, 136);
+    doc.text('C. REPORT APPROVAL & SIGNATURES', marginX, sigY);
+    sigY += 3;
+
+    const colW = contentWidth / 3;
+    const sigSlots = [
+      {
+        label: 'DIBUAT OLEH',
+        subLabel: 'Prepared By',
+        entry: record.approvals?.preparedBy,
+        fallbackName: analystName,
+        fallbackTitle: 'Analyst / Operator',
+      },
+      {
+        label: 'MENGETAHUI',
+        subLabel: 'Acknowledged By',
+        entry: record.approvals?.acknowledgedBy,
+        fallbackName: '',
+        fallbackTitle: 'Supervisor / Coordinator',
+      },
+      {
+        label: 'DISETUJUI OLEH',
+        subLabel: 'Approved By',
+        entry: record.approvals?.approvedBy,
+        fallbackName: '',
+        fallbackTitle: 'Manager / Authorized',
+      },
+    ];
+
+    sigSlots.forEach((slot, sIdx) => {
+      const boxX = marginX + sIdx * colW;
+
+      // Outer border
+      doc.setDrawColor(203, 213, 225); // Slate 300
+      doc.setLineWidth(0.3);
+      doc.rect(boxX, sigY, colW, sigBoxHeight);
+
+      // Subtle header strip inside box
+      doc.setFillColor(248, 250, 252); // Slate 50
+      doc.rect(boxX, sigY, colW, 10, 'F');
+      doc.line(boxX, sigY + 10, boxX + colW, sigY + 10);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(15, 23, 42);
+      doc.text(slot.label, boxX + colW / 2, sigY + 4.8, { align: 'center' });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(100, 116, 139);
+      doc.text(slot.subLabel, boxX + colW / 2, sigY + 8.3, { align: 'center' });
+
+      // Embedded signature image if available
+      if (slot.entry?.signatureDataUrl) {
+        try {
+          const maxImgW = colW - 14;
+          const maxImgH = 16;
+          const imgProps = doc.getImageProperties(slot.entry.signatureDataUrl);
+          const ratio = imgProps.width > 0 && imgProps.height > 0 ? imgProps.width / imgProps.height : 2.5;
+          let drawW = maxImgW;
+          let drawH = drawW / ratio;
+          if (drawH > maxImgH) {
+            drawH = maxImgH;
+            drawW = drawH * ratio;
+          }
+          const imgX = boxX + (colW - drawW) / 2;
+          const imgY = sigY + 12 + (maxImgH - drawH) / 2;
+          const fmt = slot.entry.signatureDataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+          doc.addImage(slot.entry.signatureDataUrl, fmt, imgX, imgY, drawW, drawH);
+        } catch {
+          // Ignore malformed image data and leave clean blank line
+        }
+      }
+
+      // Signature underline
+      const lineY = sigY + 30;
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.25);
+      doc.line(boxX + 8, lineY, boxX + colW - 8, lineY);
+
+      // Name, title, signed date
+      const signerName = slot.entry?.name || slot.fallbackName || '( .................................... )';
+      const signerTitle = slot.entry?.title || slot.fallbackTitle;
+      const signedDateStr = slot.entry?.signedAt ? `TTD: ${slot.entry.signedAt}` : '';
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(15, 23, 42);
+      doc.text(signerName, boxX + colW / 2, lineY + 4, { align: 'center', maxWidth: colW - 8 });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(71, 85, 105);
+      doc.text(signerTitle, boxX + colW / 2, lineY + 7.2, { align: 'center', maxWidth: colW - 8 });
+
+      if (signedDateStr) {
+        doc.setFontSize(6.3);
+        doc.setTextColor(100, 116, 139);
+        doc.text(signedDateStr, boxX + colW / 2, lineY + 10.2, { align: 'center', maxWidth: colW - 8 });
+      }
+    });
   });
 
   // Add consistent footer with page numbers on EVERY page

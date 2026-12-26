@@ -8,11 +8,17 @@ import {
   PlusCircle,
   AlertTriangle,
   CheckCircle2,
+  PenTool,
 } from 'lucide-react';
-import { SamplingPointGroup } from '../../types';
+import {
+  ReportSignatureEntry,
+  ReportSignatureRole,
+  SamplingPointGroup,
+} from '../../types';
 import { useApp } from '../../context/AppContext';
 import { getDisplaySampleType } from './labHelpers';
 import { exportLabReportPDF, PdfOrientationPreference } from './labPdfExport';
+import { SignaturePadModal } from './SignaturePadModal';
 
 interface LabReportModalProps {
   isOpen: boolean;
@@ -25,15 +31,20 @@ export const LabReportModal: React.FC<LabReportModalProps> = ({
   initialRecordIds,
   onClose,
 }) => {
-  const { samplingPoints, userProfile } = useApp();
+  const { samplingPoints, userProfile, saveSamplingPoint } = useApp();
   const [selectedIds, setSelectedIds] = useState<string[]>(initialRecordIds);
   const [orientation, setOrientation] = useState<PdfOrientationPreference>('auto');
   const [isSamplePickerOpen, setIsSamplePickerOpen] = useState<boolean>(false);
+  const [activeSignatureTarget, setActiveSignatureTarget] = useState<{
+    recordId: string;
+    role: ReportSignatureRole;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setSelectedIds(initialRecordIds);
       setIsSamplePickerOpen(false);
+      setActiveSignatureTarget(null);
     }
   }, [isOpen, initialRecordIds]);
 
@@ -75,6 +86,65 @@ export const LabReportModal: React.FC<LabReportModalProps> = ({
       setTimeout(cleanup, 1500);
     }, 80);
   };
+
+  const SIGNATURE_META: Array<{
+    role: ReportSignatureRole;
+    label: string;
+    subLabel: string;
+    defaultTitle: string;
+  }> = [
+    {
+      role: 'preparedBy',
+      label: 'DIBUAT OLEH',
+      subLabel: 'Prepared By (Pembuat Report)',
+      defaultTitle: 'Analyst / Operator',
+    },
+    {
+      role: 'acknowledgedBy',
+      label: 'MENGETAHUI',
+      subLabel: 'Acknowledged By',
+      defaultTitle: 'Supervisor / Coordinator',
+    },
+    {
+      role: 'approvedBy',
+      label: 'DISETUJUI OLEH',
+      subLabel: 'Approved By',
+      defaultTitle: 'Manager / Authorized',
+    },
+  ];
+
+  const handleSaveSignature = async (
+    entry: ReportSignatureEntry | undefined,
+    applyToAll: boolean
+  ) => {
+    if (!activeSignatureTarget) return;
+    const { role, recordId } = activeSignatureTarget;
+    const targets = applyToAll
+      ? selectedRecords
+      : selectedRecords.filter((r) => r.id === recordId);
+
+    const nowIso = new Date().toISOString();
+    for (const target of targets) {
+      const nextApprovals = { ...(target.approvals || {}) };
+      if (entry) {
+        nextApprovals[role] = entry;
+      } else {
+        delete nextApprovals[role];
+      }
+      await saveSamplingPoint({
+        ...target,
+        approvals: nextApprovals,
+        updatedAt: nowIso,
+      });
+    }
+  };
+
+  const activeSigRecord = activeSignatureTarget
+    ? selectedRecords.find((r) => r.id === activeSignatureTarget.recordId)
+    : undefined;
+  const activeSigMeta = activeSignatureTarget
+    ? SIGNATURE_META.find((m) => m.role === activeSignatureTarget.role)
+    : undefined;
 
   const reportDateDisplay = new Date().toLocaleString('id-ID', {
     year: 'numeric',
@@ -422,6 +492,97 @@ export const LabReportModal: React.FC<LabReportModalProps> = ({
                       </div>
                     </div>
 
+                    {/* C. Report Approval & Online Signatures */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-700">
+                          C. Report Approval &amp; Signatures
+                        </h3>
+                        <span className="no-print text-[10px] text-slate-500">
+                          Klik kotak tanda tangan untuk menandatangani secara online (otomatis tersimpan ke PDF)
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
+                        {SIGNATURE_META.map((meta) => {
+                          const entry = record.approvals?.[meta.role];
+                          const isSigned = Boolean(entry?.signatureDataUrl);
+                          const displayName =
+                            entry?.name ||
+                            (meta.role === 'preparedBy' ? analystName : '');
+                          const displayTitle = entry?.title || meta.defaultTitle;
+
+                          return (
+                            <button
+                              key={meta.role}
+                              type="button"
+                              onClick={() =>
+                                setActiveSignatureTarget({
+                                  recordId: record.id,
+                                  role: meta.role,
+                                })
+                              }
+                              className="group text-center rounded-lg border border-slate-300 bg-white overflow-hidden flex flex-col justify-between transition-all hover:border-teal-500 hover:ring-2 hover:ring-teal-500/20 focus:outline-none"
+                            >
+                              {/* Box Header */}
+                              <div className="w-full bg-slate-50 border-b border-slate-200 px-3 py-2">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <span className="text-[11px] font-extrabold tracking-wide text-slate-900">
+                                    {meta.label}
+                                  </span>
+                                  <span
+                                    className={`no-print rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                                      isSigned
+                                        ? 'bg-emerald-100 text-emerald-700'
+                                        : 'bg-slate-200/80 text-slate-500'
+                                    }`}
+                                  >
+                                    {isSigned ? 'Signed' : 'Pending'}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  {meta.subLabel}
+                                </div>
+                              </div>
+
+                              {/* Signature Canvas Area */}
+                              <div className="h-24 w-full flex items-center justify-center px-3 py-2 bg-white">
+                                {entry?.signatureDataUrl ? (
+                                  <img
+                                    src={entry.signatureDataUrl}
+                                    alt={`Tanda tangan ${meta.label}`}
+                                    className="max-h-20 max-w-full object-contain"
+                                  />
+                                ) : (
+                                  <span className="no-print inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 group-hover:border-teal-500 px-2.5 py-1.5 text-[11px] font-medium text-slate-400 group-hover:text-teal-600 transition-colors">
+                                    <PenTool className="h-3 w-3" />
+                                    <span>Tanda Tangan Online</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Name / Title / Signed Date */}
+                              <div className="w-full px-3 pb-3 pt-1">
+                                <div className="border-t border-slate-400 pt-1.5">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    {displayName || '( .......................... )'}
+                                  </div>
+                                  <div className="text-[10px] text-slate-600 truncate">
+                                    {displayTitle}
+                                  </div>
+                                  {entry?.signedAt && (
+                                    <div className="text-[9px] font-mono text-slate-400 mt-0.5 truncate">
+                                      TTD: {entry.signedAt}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {/* Footer per sample card */}
                     <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] text-slate-400 font-mono">
                       <span>WorkHub — Laboratory Analysis Report</span>
@@ -436,6 +597,27 @@ export const LabReportModal: React.FC<LabReportModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Online Signature Pad Modal */}
+      {activeSignatureTarget && activeSigRecord && activeSigMeta && (
+        <SignaturePadModal
+          isOpen={true}
+          role={activeSignatureTarget.role}
+          roleLabel={activeSigMeta.label}
+          roleSubLabel={activeSigMeta.subLabel}
+          defaultName={
+            activeSignatureTarget.role === 'preparedBy'
+              ? activeSigRecord.testedBy || userProfile?.name || ''
+              : ''
+          }
+          defaultTitle={activeSigMeta.defaultTitle}
+          existing={activeSigRecord.approvals?.[activeSignatureTarget.role]}
+          canApplyToAll={selectedRecords.length > 1}
+          totalSelectedCount={selectedRecords.length}
+          onClose={() => setActiveSignatureTarget(null)}
+          onSave={handleSaveSignature}
+        />
+      )}
     </div>
   );
 };
