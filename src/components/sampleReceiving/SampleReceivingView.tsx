@@ -132,7 +132,7 @@ export const SampleReceivingView: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {language === 'id' ? 'Receiving & Registrasi Sampel' : 'Sample Receiving & Register'}
+                Sampel Register
               </h1>
               <span className="rounded-md bg-teal-100 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                 SAMPLE REGISTER

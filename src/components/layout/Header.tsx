@@ -60,7 +60,7 @@ export const Header: React.FC = () => {
       case 'lab-monitoring':
         return language === 'id' ? 'Pemantauan Laboratorium & Produksi' : 'Laboratory & Production Monitoring';
       case 'sample-receiving':
-        return language === 'id' ? 'Receiving & Registrasi Sampel' : 'Sample Receiving & Register';
+        return 'Sampel Register';
       case 'material-inventory':
         return language === 'id' ? 'Inventori Material & Logistik Lab' : 'Material Inventory & Logistics';
       case 'equipment':

@@ -223,7 +223,7 @@ export const QrBarcodeLabelsTab: React.FC<QrBarcodeLabelsTabProps> = ({
             Belum ada label untuk dicetak
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Tambahkan data pada {sourceType === 'sample' ? 'Receiving Sampel' : 'Material Inventory'} terlebih dahulu.
+            Tambahkan data pada {sourceType === 'sample' ? 'Sampel Register' : 'Material Inventory'} terlebih dahulu.
           </p>
         </div>
       ) : (

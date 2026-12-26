@@ -96,8 +96,8 @@ export const Sidebar: React.FC = () => {
     },
     {
       id: 'sample-receiving',
-      labelId: 'Receiving Sampel',
-      labelEn: 'Sample Receiving',
+      labelId: 'Sampel Register',
+      labelEn: 'Sampel Register',
       icon: PackageCheck,
       badge: pendingSamplesCount > 0 ? pendingSamplesCount : sampleReceivings.length || undefined,
       badgeVariant: pendingSamplesCount > 0 ? 'warning' : 'neutral',

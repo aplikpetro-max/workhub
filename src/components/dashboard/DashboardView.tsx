@@ -15,12 +15,18 @@ import {
   ShieldAlert,
   Sparkles,
   RotateCcw,
+  Boxes,
+  PackageCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { KPICard } from './KPICard';
 import { ActivityChart } from './ActivityChart';
 import { TaskStatusPie } from './TaskStatusPie';
-import { ActivityRecord, FollowUpRecord } from '../../types';
+import {
+  isRecordExpired,
+  isRecordWarning,
+} from '../inventory/inventoryHelpers';
+import { SampleReceivingStatus } from '../../types';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -28,6 +34,8 @@ export const DashboardView: React.FC = () => {
     followUps,
     labRecords,
     equipment,
+    materialInventory,
+    sampleReceivings,
     language,
     setCurrentModule,
     openQuickAdd,
@@ -122,7 +130,82 @@ export const DashboardView: React.FC = () => {
     })
     .slice(0, 5);
 
-  // Priority issues (Critical follow-ups, out-of-spec lab tests, critical equipment)
+  // Material Inventory & Logistics metrics
+  const materialStats = useMemo(() => {
+    const total = materialInventory.length;
+    const received = materialInventory.filter((m) => m.status === 'RECEIVED').length;
+    const delivered = materialInventory.filter((m) => m.status === 'DELIVERED').length;
+    const expired = materialInventory.filter((m) => isRecordExpired(m)).length;
+    const warning = materialInventory.filter((m) => isRecordWarning(m)).length;
+    const conditionOk = materialInventory.filter((m) => m.condition === 'OK').length;
+    const okPct = total > 0 ? Math.round((conditionOk / total) * 100) : 100;
+    const receivedPct = total > 0 ? Math.round((received / total) * 100) : 0;
+
+    // Prioritize expired/warning items, then most recently updated/dated
+    const highlights = [...materialInventory]
+      .sort((a, b) => {
+        const aScore = isRecordExpired(a) ? 2 : isRecordWarning(a) ? 1 : 0;
+        const bScore = isRecordExpired(b) ? 2 : isRecordWarning(b) ? 1 : 0;
+        if (aScore !== bScore) return bScore - aScore;
+        return b.date.localeCompare(a.date);
+      })
+      .slice(0, 4);
+
+    return { total, received, delivered, expired, warning, okPct, receivedPct, highlights };
+  }, [materialInventory]);
+
+  // Sampel Register metrics
+  const sampleStats = useMemo(() => {
+    const total = sampleReceivings.length;
+    const pending = sampleReceivings.filter((s) => s.status === 'Pending Registration').length;
+    const registered = sampleReceivings.filter((s) => s.status === 'Registered').length;
+    const inAnalysis = sampleReceivings.filter((s) => s.status === 'In Analysis').length;
+    const completed = sampleReceivings.filter((s) => s.status === 'Completed').length;
+    const dispatched = sampleReceivings.filter((s) => s.status === 'Dispatched').length;
+    const delivered = sampleReceivings.filter((s) => s.status === 'Delivered').length;
+    const rejected = sampleReceivings.filter((s) => s.status === 'Rejected').length;
+
+    const recent = [...sampleReceivings]
+      .sort((a, b) => {
+        const cmp = b.receivedDate.localeCompare(a.receivedDate);
+        if (cmp !== 0) return cmp;
+        return (b.receivedTime || '').localeCompare(a.receivedTime || '');
+      })
+      .slice(0, 4);
+
+    return {
+      total,
+      pending,
+      registered,
+      inAnalysis,
+      completed,
+      dispatched,
+      delivered,
+      rejected,
+      recent,
+    };
+  }, [sampleReceivings]);
+
+  const getSampleStatusBadge = (status: SampleReceivingStatus) => {
+    switch (status) {
+      case 'Pending Registration':
+        return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30';
+      case 'Registered':
+        return 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30';
+      case 'In Analysis':
+        return 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30';
+      case 'Completed':
+        return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30';
+      case 'Dispatched':
+        return 'bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-500/30';
+      case 'Delivered':
+        return 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30';
+      case 'Rejected':
+        return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
+    }
+  };
+
+  // Priority issues (Critical follow-ups, out-of-spec lab tests, critical equipment, expired materials, urgent samples)
   const priorityIssues = useMemo(() => {
     const list: Array<{
       id: string;
@@ -130,7 +213,7 @@ export const DashboardView: React.FC = () => {
       source: string;
       severity: 'Critical' | 'High';
       description: string;
-      module: 'follow-up' | 'lab-monitoring' | 'equipment';
+      module: 'follow-up' | 'lab-monitoring' | 'equipment' | 'material-inventory' | 'sample-receiving';
     }> = [];
 
     followUps
@@ -172,8 +255,36 @@ export const DashboardView: React.FC = () => {
         });
       });
 
-    return list.slice(0, 5);
-  }, [followUps, labRecords, equipment]);
+    materialInventory
+      .filter((m) => isRecordExpired(m) || m.condition === 'Damaged' || m.condition === 'Leaking')
+      .forEach((m) => {
+        list.push({
+          id: m.id,
+          title: `${m.material} (#${m.docNo})`,
+          source: `Material · ${isRecordExpired(m) ? 'Expired' : m.condition}`,
+          severity: 'Critical',
+          description: m.expiryDate
+            ? `Kedaluwarsa: ${m.expiryDate} · Lokasi: ${m.cabinet || m.goToLocation}`
+            : `Kondisi: ${m.condition} · Lokasi: ${m.cabinet || m.goToLocation}`,
+          module: 'material-inventory',
+        });
+      });
+
+    sampleReceivings
+      .filter((s) => s.priority === 'Critical' && s.status !== 'Completed' && s.status !== 'Delivered')
+      .forEach((s) => {
+        list.push({
+          id: s.id,
+          title: `${s.registerNo}: ${s.samplingPoint}`,
+          source: `Sampel Register · ${s.status}`,
+          severity: 'High',
+          description: `Prioritas Critical dari ${s.originFacility} (${s.receivedDate}).`,
+          module: 'sample-receiving',
+        });
+      });
+
+    return list.slice(0, 6);
+  }, [followUps, labRecords, equipment, materialInventory, sampleReceivings]);
 
   return (
     <div className="space-y-6">
@@ -461,6 +572,275 @@ export const DashboardView: React.FC = () => {
             </div>
           </div>
           <TaskStatusPie followUps={followUps} language={language} />
+        </div>
+      </div>
+
+      {/* Material Inventory & Sampel Register Status Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Material & Logistics Status Card */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400">
+                <Boxes className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {language === 'id' ? 'Status Material & Logistik' : 'Material & Logistics Status'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {materialStats.total} {language === 'id' ? 'record' : 'records'} · {materialStats.okPct}% {language === 'id' ? 'kondisi OK' : 'condition OK'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentModule('material-inventory')}
+              className="text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>{language === 'id' ? 'Lihat Logbook' : 'Open Logbook'}</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2.5">
+            <div className="rounded-lg border border-sky-200/70 dark:border-sky-500/20 bg-sky-50/70 dark:bg-sky-500/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                Received
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-sky-700 dark:text-sky-300">
+                {materialStats.received}
+              </div>
+            </div>
+            <div className="rounded-lg border border-orange-200/70 dark:border-orange-500/20 bg-orange-50/70 dark:bg-orange-500/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">
+                Delivered
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-orange-700 dark:text-orange-300">
+                {materialStats.delivered}
+              </div>
+            </div>
+            <div className="rounded-lg border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                Warning
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-amber-700 dark:text-amber-300">
+                {materialStats.warning}
+              </div>
+            </div>
+            <div className="rounded-lg border border-rose-200/70 dark:border-rose-500/20 bg-rose-50/70 dark:bg-rose-500/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                Expired
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-rose-700 dark:text-rose-300">
+                {materialStats.expired}
+              </div>
+            </div>
+          </div>
+
+          {materialStats.total > 0 && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                <span>Received ({materialStats.receivedPct}%)</span>
+                <span>Delivered ({100 - materialStats.receivedPct}%)</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-orange-200 dark:bg-orange-500/30 overflow-hidden flex">
+                <div
+                  className="h-full bg-sky-500 transition-all"
+                  style={{ width: `${materialStats.receivedPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {materialStats.highlights.length === 0 ? (
+              <div className="py-5 text-center text-xs text-slate-400 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+                <p>{language === 'id' ? 'Belum ada data material tercatat.' : 'No material inventory records yet.'}</p>
+                <button
+                  type="button"
+                  onClick={() => setCurrentModule('material-inventory')}
+                  className="mt-1.5 text-orange-600 dark:text-orange-400 hover:underline font-medium"
+                >
+                  + {language === 'id' ? 'Tambah Material' : 'Add Material'}
+                </button>
+              </div>
+            ) : (
+              materialStats.highlights.map((m) => {
+                const expired = isRecordExpired(m);
+                const warning = isRecordWarning(m);
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => setCurrentModule('material-inventory')}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 dark:border-slate-800/80 px-3 py-2 hover:bg-orange-50/40 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] font-bold text-slate-400">#{m.docNo}</span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {m.material}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {m.qty} {m.unit} · {m.fromLocation} → {m.goToLocation}
+                        {m.cabinet ? ` · ${m.cabinet}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {expired && (
+                        <span className="rounded border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                          EXPIRED
+                        </span>
+                      )}
+                      {!expired && warning && (
+                        <span className="rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          WARN
+                        </span>
+                      )}
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                          m.status === 'RECEIVED'
+                            ? 'border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                            : 'border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Sampel Register Status Card */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
+                <PackageCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {language === 'id' ? 'Status Sampel Register' : 'Sampel Register Status'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {sampleStats.total} {language === 'id' ? 'sampel terdaftar' : 'registered samples'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentModule('sample-receiving')}
+              className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>{language === 'id' ? 'Lihat Register' : 'Open Register'}</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <div className="rounded-lg border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 truncate">
+                Pending
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-amber-700 dark:text-amber-300">
+                {sampleStats.pending}
+              </div>
+            </div>
+            <div className="rounded-lg border border-sky-200/70 dark:border-sky-500/20 bg-sky-50/70 dark:bg-sky-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 truncate">
+                Registered
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-sky-700 dark:text-sky-300">
+                {sampleStats.registered}
+              </div>
+            </div>
+            <div className="rounded-lg border border-indigo-200/70 dark:border-indigo-500/20 bg-indigo-50/70 dark:bg-indigo-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 truncate">
+                Analysis
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-indigo-700 dark:text-indigo-300">
+                {sampleStats.inAnalysis}
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-200/70 dark:border-emerald-500/20 bg-emerald-50/70 dark:bg-emerald-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 truncate">
+                Completed
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-emerald-700 dark:text-emerald-300">
+                {sampleStats.completed}
+              </div>
+            </div>
+            <div className="rounded-lg border border-teal-200/70 dark:border-teal-500/20 bg-teal-50/70 dark:bg-teal-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 truncate">
+                Dispatched
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-teal-700 dark:text-teal-300">
+                {sampleStats.dispatched}
+              </div>
+            </div>
+            <div className="rounded-lg border border-orange-200/70 dark:border-orange-500/20 bg-orange-50/70 dark:bg-orange-500/10 px-2 py-2 text-center">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400 truncate">
+                Delivered
+              </div>
+              <div className="mt-0.5 text-base font-bold font-mono text-orange-700 dark:text-orange-300">
+                {sampleStats.delivered}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {sampleStats.recent.length === 0 ? (
+              <div className="py-5 text-center text-xs text-slate-400 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+                <p>{language === 'id' ? 'Belum ada sampel yang diregister.' : 'No samples registered yet.'}</p>
+                <button
+                  type="button"
+                  onClick={() => setCurrentModule('sample-receiving')}
+                  className="mt-1.5 text-teal-600 dark:text-teal-400 hover:underline font-medium"
+                >
+                  + {language === 'id' ? 'Register Sampel' : 'Register Sample'}
+                </button>
+              </div>
+            ) : (
+              sampleStats.recent.map((s) => (
+                <div
+                  key={s.id}
+                  onClick={() => setCurrentModule('sample-receiving')}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 dark:border-slate-800/80 px-3 py-2 hover:bg-teal-50/40 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-bold text-teal-600 dark:text-teal-400">
+                        {s.registerNo}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {s.samplingPoint}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {s.originFacility} · {s.receivedDate} {s.receivedTime}
+                      {s.storageLocation ? ` · ${s.storageLocation}` : ''}
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[10px] font-bold shrink-0 ${getSampleStatusBadge(
+                      s.status
+                    )}`}
+                  >
+                    {s.status}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          {sampleStats.rejected > 0 && (
+            <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              {sampleStats.rejected} {language === 'id' ? 'sampel berstatus Rejected' : 'sample(s) marked Rejected'}
+            </div>
+          )}
         </div>
       </div>
 
