@@ -1,17 +1,53 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps, getApp, FirebaseOptions } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
+  Auth,
   User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
 
 export const SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const configModules = import.meta.glob<Record<string, string>>(
+  '/firebase-applet-config.json',
+  { eager: true, import: 'default' }
+);
+
+function resolveFirebaseConfig(): FirebaseOptions | null {
+  const fileConfig = configModules['/firebase-applet-config.json'];
+  if (fileConfig && fileConfig.apiKey && fileConfig.projectId) {
+    return {
+      apiKey: fileConfig.apiKey,
+      authDomain: fileConfig.authDomain,
+      projectId: fileConfig.projectId,
+      storageBucket: fileConfig.storageBucket,
+      messagingSenderId: fileConfig.messagingSenderId,
+      appId: fileConfig.appId,
+    };
+  }
+
+  const envApiKey = import.meta.env.VITE_FIREBASE_API_KEY;
+  const envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+  if (envApiKey && envProjectId) {
+    return {
+      apiKey: envApiKey,
+      authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+      projectId: envProjectId,
+      storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+      appId: import.meta.env.VITE_FIREBASE_APP_ID,
+    };
+  }
+
+  return null;
+}
+
+const resolvedConfig = resolveFirebaseConfig();
+const auth: Auth | null = resolvedConfig
+  ? getAuth(getApps().length > 0 ? getApp() : initializeApp(resolvedConfig))
+  : null;
 
 const provider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => provider.addScope(scope));
@@ -20,10 +56,16 @@ let isSigningIn = false;
 // In-memory cache ONLY (never stored in localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
 
+export const isGmailAuthConfigured = (): boolean => Boolean(auth);
+
 export const initGmailAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
+  if (!auth) {
+    onAuthFailure?.();
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user && cachedAccessToken) {
       onAuthSuccess?.(user, cachedAccessToken);
@@ -36,7 +78,7 @@ export const initGmailAuth = (
   });
 };
 
-export const getCurrentGoogleUser = (): User | null => auth.currentUser;
+export const getCurrentGoogleUser = (): User | null => auth?.currentUser ?? null;
 
 export const getGmailAccessToken = (): string | null => cachedAccessToken;
 
@@ -48,6 +90,11 @@ export const signInWithGoogleForGmail = async (): Promise<{
   user: User;
   accessToken: string;
 }> => {
+  if (!auth) {
+    throw new Error(
+      'Konfigurasi Google Sign-In/Gmail belum tersedia. Tambahkan firebase-applet-config.json atau variabel VITE_FIREBASE_*.'
+    );
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
@@ -64,7 +111,9 @@ export const signInWithGoogleForGmail = async (): Promise<{
 
 export const signOutGoogleForGmail = async () => {
   cachedAccessToken = null;
-  await auth.signOut();
+  if (auth) {
+    await auth.signOut();
+  }
 };
 
 function utf8ToBase64(str: string): string {
@@ -157,6 +206,6 @@ export async function sendEmailViaGmail(payload: SendGmailPayload): Promise<{
   const data = await res.json();
   return {
     messageId: data.id || '',
-    senderEmail: auth.currentUser?.email || undefined,
+    senderEmail: auth?.currentUser?.email || undefined,
   };
 }
