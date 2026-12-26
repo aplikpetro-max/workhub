@@ -102,17 +102,41 @@ export interface PointParameter {
 
 export type ReportSignatureRole = 'preparedBy' | 'acknowledgedBy' | 'approvedBy';
 
+export type ReportWorkflowStatus =
+  | 'Draft'
+  | 'Pending Review'
+  | 'Pending Approval'
+  | 'Approved';
+
 export interface ReportSignatureEntry {
   name: string;
   title?: string;
+  email?: string;
   signedAt?: string;
   signatureDataUrl?: string;
+}
+
+export interface ReportEmailNotification {
+  id: string;
+  stage: 'Submit to Reviewer' | 'Submit to Approver' | 'Approved Notification';
+  recipientEmail: string;
+  recipientName?: string;
+  sentAt: string;
+  senderEmail?: string;
 }
 
 export interface ReportApprovals {
   preparedBy?: ReportSignatureEntry;
   acknowledgedBy?: ReportSignatureEntry;
   approvedBy?: ReportSignatureEntry;
+  workflowStatus?: ReportWorkflowStatus;
+  reviewerEmail?: string;
+  approverEmail?: string;
+  creatorEmail?: string;
+  submittedToReviewAt?: string;
+  submittedToApproveAt?: string;
+  approvedAt?: string;
+  notificationHistory?: ReportEmailNotification[];
 }
 
 export interface SamplingPointGroup {
