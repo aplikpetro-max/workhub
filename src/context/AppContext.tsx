@@ -14,7 +14,34 @@ import {
   MaterialInventoryRecord,
   ManifestRecord,
   SampleReceivingRecord,
+  TestCatalogItem,
+  TestRequestRecord,
+  SpecificationRule,
+  CoaDocument,
+  CoaDistributionLog,
+  CoaTemplateSettings,
+  LimsAuditLogEntry,
+  QcOrgSettings,
+  QcAcceptanceCriteria,
+  QcSampleRecord,
+  QcBatchRecord,
+  QcControlChartConfig,
+  QcProficiencyTestRecord,
+  QmsAuditRecord,
+  QmsRiskRecord,
+  QmsManagementReviewRecord,
+  ControlledDocumentRecord,
+  DeviationCapaRecord,
+  OperationalLogsheetRecord,
+  SamplingScheduleRecord,
+  OrgSiteRecord,
+  DirectoryUserRecord,
+  CustomRoleRecord,
+  FormTemplateRecord,
+  WorkflowTemplateRecord,
+  DashboardLayoutRecord,
 } from '../types';
+import { DEFAULT_ORGANIZATION_ID } from '../config/navigationConfig';
 import * as dbService from '../services/db';
 import {
   isFollowUpOverdue,
@@ -105,6 +132,32 @@ interface AppContextType {
   materialInventory: MaterialInventoryRecord[];
   manifests: ManifestRecord[];
   sampleReceivings: SampleReceivingRecord[];
+  testCatalog: TestCatalogItem[];
+  testRequests: TestRequestRecord[];
+  specRules: SpecificationRule[];
+  coaDocuments: CoaDocument[];
+  coaDistributionLogs: CoaDistributionLog[];
+  coaSettings: CoaTemplateSettings | null;
+  limsAuditLogs: LimsAuditLogEntry[];
+  qcSettings: QcOrgSettings | null;
+  qcAcceptanceCriteria: QcAcceptanceCriteria[];
+  qcSamples: QcSampleRecord[];
+  qcBatches: QcBatchRecord[];
+  qcControlChartConfigs: QcControlChartConfig[];
+  qcProficiencyTests: QcProficiencyTestRecord[];
+  qmsAudits: QmsAuditRecord[];
+  qmsRisks: QmsRiskRecord[];
+  qmsReviews: QmsManagementReviewRecord[];
+  controlledDocuments: ControlledDocumentRecord[];
+  deviations: DeviationCapaRecord[];
+  operationalLogsheets: OperationalLogsheetRecord[];
+  samplingSchedules: SamplingScheduleRecord[];
+  orgSites: OrgSiteRecord[];
+  directoryUsers: DirectoryUserRecord[];
+  customRoles: CustomRoleRecord[];
+  formTemplates: FormTemplateRecord[];
+  workflowTemplates: WorkflowTemplateRecord[];
+  dashboardLayouts: DashboardLayoutRecord[];
   userProfile: UserProfile;
   notifications: NotificationItem[];
   markNotificationAsRead: (id: string) => void;
@@ -155,6 +208,58 @@ interface AppContextType {
   saveSampleReceiving: (rec: SampleReceivingRecord) => Promise<void>;
   deleteSampleReceiving: (id: string) => Promise<void>;
 
+  saveTestCatalogItem: (item: TestCatalogItem) => Promise<void>;
+  saveManyTestCatalogItems: (items: TestCatalogItem[]) => Promise<void>;
+  deleteTestCatalogItem: (id: string) => Promise<void>;
+
+  saveTestRequest: (rec: TestRequestRecord) => Promise<void>;
+  deleteTestRequest: (id: string) => Promise<void>;
+
+  saveSpecRule: (rule: SpecificationRule) => Promise<void>;
+  deleteSpecRule: (id: string) => Promise<void>;
+
+  saveCoaDocument: (doc: CoaDocument) => Promise<void>;
+  addCoaDistributionLog: (log: CoaDistributionLog) => Promise<void>;
+  saveCoaTemplateSettings: (settings: CoaTemplateSettings) => Promise<void>;
+  appendLimsAuditLog: (entry: Omit<LimsAuditLogEntry, 'id' | 'timestamp'>) => Promise<void>;
+
+  saveQcOrgSettings: (settings: QcOrgSettings) => Promise<void>;
+  saveQcAcceptanceCriteria: (criteria: QcAcceptanceCriteria) => Promise<void>;
+  deleteQcAcceptanceCriteria: (id: string) => Promise<void>;
+  saveQcSample: (sample: QcSampleRecord) => Promise<void>;
+  saveQcBatch: (batch: QcBatchRecord) => Promise<void>;
+  saveQcControlChartConfig: (config: QcControlChartConfig) => Promise<void>;
+  deleteQcControlChartConfig: (id: string) => Promise<void>;
+  saveQcProficiencyTest: (record: QcProficiencyTestRecord) => Promise<void>;
+  deleteQcProficiencyTest: (id: string) => Promise<void>;
+
+  saveQmsAudit: (r: QmsAuditRecord) => Promise<void>;
+  deleteQmsAudit: (id: string) => Promise<void>;
+  saveQmsRisk: (r: QmsRiskRecord) => Promise<void>;
+  deleteQmsRisk: (id: string) => Promise<void>;
+  saveQmsReview: (r: QmsManagementReviewRecord) => Promise<void>;
+  deleteQmsReview: (id: string) => Promise<void>;
+  saveControlledDocument: (r: ControlledDocumentRecord) => Promise<void>;
+  deleteControlledDocument: (id: string) => Promise<void>;
+  saveDeviation: (r: DeviationCapaRecord) => Promise<void>;
+  deleteDeviation: (id: string) => Promise<void>;
+  saveOperationalLogsheet: (r: OperationalLogsheetRecord) => Promise<void>;
+  deleteOperationalLogsheet: (id: string) => Promise<void>;
+  saveSamplingSchedule: (r: SamplingScheduleRecord) => Promise<void>;
+  deleteSamplingSchedule: (id: string) => Promise<void>;
+  saveOrgSite: (r: OrgSiteRecord) => Promise<void>;
+  deleteOrgSite: (id: string) => Promise<void>;
+  saveDirectoryUser: (r: DirectoryUserRecord) => Promise<void>;
+  deleteDirectoryUser: (id: string) => Promise<void>;
+  saveCustomRole: (r: CustomRoleRecord) => Promise<void>;
+  deleteCustomRole: (id: string) => Promise<void>;
+  saveFormTemplate: (r: FormTemplateRecord) => Promise<void>;
+  deleteFormTemplate: (id: string) => Promise<void>;
+  saveWorkflowTemplate: (r: WorkflowTemplateRecord) => Promise<void>;
+  deleteWorkflowTemplate: (id: string) => Promise<void>;
+  saveDashboardLayout: (r: DashboardLayoutRecord) => Promise<void>;
+  deleteDashboardLayout: (id: string) => Promise<void>;
+
   updateProfile: (prof: UserProfile) => Promise<void>;
   resetToDemo: () => Promise<void>;
 }
@@ -194,6 +299,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [materialInventory, setMaterialInventory] = useState<MaterialInventoryRecord[]>([]);
   const [manifests, setManifests] = useState<ManifestRecord[]>([]);
   const [sampleReceivings, setSampleReceivings] = useState<SampleReceivingRecord[]>([]);
+  const [testCatalog, setTestCatalog] = useState<TestCatalogItem[]>([]);
+  const [testRequests, setTestRequests] = useState<TestRequestRecord[]>([]);
+  const [specRules, setSpecRules] = useState<SpecificationRule[]>([]);
+  const [coaDocuments, setCoaDocuments] = useState<CoaDocument[]>([]);
+  const [coaDistributionLogs, setCoaDistributionLogs] = useState<CoaDistributionLog[]>([]);
+  const [coaSettings, setCoaSettings] = useState<CoaTemplateSettings | null>(null);
+  const [limsAuditLogs, setLimsAuditLogs] = useState<LimsAuditLogEntry[]>([]);
+  const [qcSettings, setQcSettings] = useState<QcOrgSettings | null>(null);
+  const [qcAcceptanceCriteria, setQcAcceptanceCriteria] = useState<QcAcceptanceCriteria[]>([]);
+  const [qcSamples, setQcSamples] = useState<QcSampleRecord[]>([]);
+  const [qcBatches, setQcBatches] = useState<QcBatchRecord[]>([]);
+  const [qcControlChartConfigs, setQcControlChartConfigs] = useState<QcControlChartConfig[]>([]);
+  const [qcProficiencyTests, setQcProficiencyTests] = useState<QcProficiencyTestRecord[]>([]);
+  const [qmsAudits, setQmsAudits] = useState<QmsAuditRecord[]>([]);
+  const [qmsRisks, setQmsRisks] = useState<QmsRiskRecord[]>([]);
+  const [qmsReviews, setQmsReviews] = useState<QmsManagementReviewRecord[]>([]);
+  const [controlledDocuments, setControlledDocuments] = useState<ControlledDocumentRecord[]>([]);
+  const [deviations, setDeviations] = useState<DeviationCapaRecord[]>([]);
+  const [operationalLogsheets, setOperationalLogsheets] = useState<OperationalLogsheetRecord[]>([]);
+  const [samplingSchedules, setSamplingSchedules] = useState<SamplingScheduleRecord[]>([]);
+  const [orgSites, setOrgSites] = useState<OrgSiteRecord[]>([]);
+  const [directoryUsers, setDirectoryUsers] = useState<DirectoryUserRecord[]>([]);
+  const [customRoles, setCustomRoles] = useState<CustomRoleRecord[]>([]);
+  const [formTemplates, setFormTemplates] = useState<FormTemplateRecord[]>([]);
+  const [workflowTemplates, setWorkflowTemplates] = useState<WorkflowTemplateRecord[]>([]);
+  const [dashboardLayouts, setDashboardLayouts] = useState<DashboardLayoutRecord[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>(dbService.getUserProfile as unknown as UserProfile);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -245,7 +376,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       labList: LabMonitoringRecord[],
       eqList: EquipmentRecord[],
       pointList: SamplingPointGroup[],
-      invList: MaterialInventoryRecord[]
+      invList: MaterialInventoryRecord[],
+      qcSampleList: QcSampleRecord[] = [],
+      qcBatchList: QcBatchRecord[] = []
     ) => {
       const items: NotificationItem[] = [];
       const todayStr = getTodayDateStr();
@@ -362,6 +495,37 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         });
       });
 
+      // 7. Failed QC samples & On-Hold QC batches
+      qcSampleList
+        .filter((s) => s.evaluation === 'FAIL' && s.workflowStatus !== 'Approved')
+        .slice(0, 10)
+        .forEach((s) => {
+          items.push({
+            id: `notif-qc-fail-${s.id}`,
+            type: 'critical',
+            title: language === 'id' ? 'QC Gagal — Perlu Investigasi' : 'QC Failure — Investigation Required',
+            message: `${s.qcId} (${s.qcType}) · ${s.parameterName}${s.batchNo ? ` · Batch ${s.batchNo}` : ''}`,
+            targetModule: 'qc-management',
+            timestamp: s.updatedAt || s.createdAt,
+            read: false,
+          });
+        });
+
+      qcBatchList
+        .filter((b) => b.status === 'On Hold' || b.status === 'QC Failed')
+        .slice(0, 10)
+        .forEach((b) => {
+          items.push({
+            id: `notif-qc-batch-${b.id}`,
+            type: 'critical',
+            title: language === 'id' ? 'Batch QC Ditahan (On Hold)' : 'QC Batch On Hold',
+            message: `${b.batchNo} · ${b.parameterName} (${b.method})`,
+            targetModule: 'qc-management',
+            timestamp: b.updatedAt || b.createdAt,
+            read: false,
+          });
+        });
+
       setNotifications(items);
     },
     [language]
@@ -385,6 +549,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         invList,
         manList,
         srList,
+        catList,
+        trList,
+        specList,
+        coaList,
+        coaDistList,
+        coaCfg,
+        auditList,
+        qcCfg,
+        qcCritList,
+        qcSampList,
+        qcBatchList,
+        qcChartList,
+        qcPtList,
+        qmsAuditList,
+        qmsRiskList,
+        qmsReviewList,
+        docList,
+        devList,
+        logsheetList,
+        scheduleList,
+        siteList,
+        dirUserList,
+        roleList,
+        formTplList,
+        wfTplList,
+        dashLayoutList,
       ] = await Promise.all([
         dbService.getAllActivities(),
         dbService.getAllFollowUps(),
@@ -399,6 +589,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         dbService.getAllMaterialInventory(),
         dbService.getAllManifests(),
         dbService.getAllSampleReceivings(),
+        dbService.getAllTestCatalog(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllTestRequests(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllSpecRules(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllCoaDocuments(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllCoaDistributionLogs(DEFAULT_ORGANIZATION_ID),
+        dbService.getCoaTemplateSettings(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllLimsAuditLogs(DEFAULT_ORGANIZATION_ID),
+        dbService.getQcOrgSettings(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQcAcceptanceCriteria(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQcSamples(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQcBatches(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQcControlChartConfigs(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQcProficiencyTests(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQmsAudits(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQmsRisks(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllQmsReviews(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllControlledDocuments(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllDeviations(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllOperationalLogsheets(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllSamplingSchedules(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllOrgSites(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllDirectoryUsers(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllCustomRoles(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllFormTemplates(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllWorkflowTemplates(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllDashboardLayouts(DEFAULT_ORGANIZATION_ID),
       ]);
 
       setActivities(actList);
@@ -413,9 +629,35 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setMaterialInventory(invList);
       setManifests(manList);
       setSampleReceivings(srList);
+      setTestCatalog(catList);
+      setTestRequests(trList);
+      setSpecRules(specList);
+      setCoaDocuments(coaList);
+      setCoaDistributionLogs(coaDistList);
+      setCoaSettings(coaCfg ?? null);
+      setLimsAuditLogs(auditList);
+      setQcSettings(qcCfg ?? null);
+      setQcAcceptanceCriteria(qcCritList);
+      setQcSamples(qcSampList);
+      setQcBatches(qcBatchList);
+      setQcControlChartConfigs(qcChartList);
+      setQcProficiencyTests(qcPtList);
+      setQmsAudits(qmsAuditList);
+      setQmsRisks(qmsRiskList);
+      setQmsReviews(qmsReviewList);
+      setControlledDocuments(docList);
+      setDeviations(devList);
+      setOperationalLogsheets(logsheetList);
+      setSamplingSchedules(scheduleList);
+      setOrgSites(siteList);
+      setDirectoryUsers(dirUserList);
+      setCustomRoles(roleList);
+      setFormTemplates(formTplList);
+      setWorkflowTemplates(wfTplList);
+      setDashboardLayouts(dashLayoutList);
       setUserProfile(prof);
 
-      computeNotifications(fuList, labList, eqList, pointList, invList);
+      computeNotifications(fuList, labList, eqList, pointList, invList, qcSampList, qcBatchList);
     } catch (err) {
       console.error('[WorkHub 360] Error loading database data:', err);
     } finally {
@@ -566,6 +808,133 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     await reloadData();
   };
 
+  const saveTestCatalogItem = async (item: TestCatalogItem) => {
+    await dbService.saveTestCatalogItem(item);
+    await reloadData();
+  };
+  const saveManyTestCatalogItems = async (items: TestCatalogItem[]) => {
+    await dbService.saveManyTestCatalogItems(items);
+    await reloadData();
+  };
+  const deleteTestCatalogItem = async (id: string) => {
+    await dbService.deleteTestCatalogItem(id);
+    await reloadData();
+  };
+
+  const saveTestRequest = async (rec: TestRequestRecord) => {
+    await dbService.saveTestRequest(rec);
+    await reloadData();
+  };
+  const deleteTestRequest = async (id: string) => {
+    await dbService.deleteTestRequest(id);
+    await reloadData();
+  };
+
+  const saveSpecRule = async (rule: SpecificationRule) => {
+    await dbService.saveSpecRule(rule);
+    await reloadData();
+  };
+  const deleteSpecRule = async (id: string) => {
+    await dbService.deleteSpecRule(id);
+    await reloadData();
+  };
+
+  const saveCoaDocument = async (doc: CoaDocument) => {
+    await dbService.saveCoaDocument(doc);
+    await reloadData();
+  };
+  const addCoaDistributionLog = async (log: CoaDistributionLog) => {
+    await dbService.addCoaDistributionLog(log);
+    await reloadData();
+  };
+  const saveCoaTemplateSettings = async (settings: CoaTemplateSettings) => {
+    await dbService.saveCoaTemplateSettings(settings);
+    await reloadData();
+  };
+  const appendLimsAuditLog = async (
+    entry: Omit<LimsAuditLogEntry, 'id' | 'timestamp'>
+  ) => {
+    const full: LimsAuditLogEntry = {
+      ...entry,
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      timestamp: new Date().toISOString(),
+    };
+    await dbService.appendLimsAuditLog(full);
+    setLimsAuditLogs((prev) => [full, ...prev]);
+  };
+
+  const saveQcOrgSettings = async (settings: QcOrgSettings) => {
+    await dbService.saveQcOrgSettings(settings);
+    await reloadData();
+  };
+  const saveQcAcceptanceCriteria = async (criteria: QcAcceptanceCriteria) => {
+    await dbService.saveQcAcceptanceCriteria(criteria);
+    await reloadData();
+  };
+  const deleteQcAcceptanceCriteria = async (id: string) => {
+    await dbService.deleteQcAcceptanceCriteria(id);
+    await reloadData();
+  };
+  const saveQcSample = async (sample: QcSampleRecord) => {
+    await dbService.saveQcSample(sample);
+    await reloadData();
+  };
+  const saveQcBatch = async (batch: QcBatchRecord) => {
+    await dbService.saveQcBatch(batch);
+    await reloadData();
+  };
+  const saveQcControlChartConfig = async (config: QcControlChartConfig) => {
+    await dbService.saveQcControlChartConfig(config);
+    await reloadData();
+  };
+  const deleteQcControlChartConfig = async (id: string) => {
+    await dbService.deleteQcControlChartConfig(id);
+    await reloadData();
+  };
+  const saveQcProficiencyTest = async (record: QcProficiencyTestRecord) => {
+    await dbService.saveQcProficiencyTest(record);
+    await reloadData();
+  };
+  const deleteQcProficiencyTest = async (id: string) => {
+    await dbService.deleteQcProficiencyTest(id);
+    await reloadData();
+  };
+
+  const wrapSave = <T,>(fn: (r: T) => Promise<unknown>) => async (r: T) => {
+    await fn(r);
+    await reloadData();
+  };
+  const wrapDel = (fn: (id: string) => Promise<unknown>) => async (id: string) => {
+    await fn(id);
+    await reloadData();
+  };
+  const saveQmsAudit = wrapSave(dbService.saveQmsAudit);
+  const deleteQmsAudit = wrapDel(dbService.deleteQmsAudit);
+  const saveQmsRisk = wrapSave(dbService.saveQmsRisk);
+  const deleteQmsRisk = wrapDel(dbService.deleteQmsRisk);
+  const saveQmsReview = wrapSave(dbService.saveQmsReview);
+  const deleteQmsReview = wrapDel(dbService.deleteQmsReview);
+  const saveControlledDocument = wrapSave(dbService.saveControlledDocument);
+  const deleteControlledDocument = wrapDel(dbService.deleteControlledDocument);
+  const saveDeviation = wrapSave(dbService.saveDeviation);
+  const deleteDeviation = wrapDel(dbService.deleteDeviation);
+  const saveOperationalLogsheet = wrapSave(dbService.saveOperationalLogsheet);
+  const deleteOperationalLogsheet = wrapDel(dbService.deleteOperationalLogsheet);
+  const saveSamplingSchedule = wrapSave(dbService.saveSamplingSchedule);
+  const deleteSamplingSchedule = wrapDel(dbService.deleteSamplingSchedule);
+  const saveOrgSite = wrapSave(dbService.saveOrgSite);
+  const deleteOrgSite = wrapDel(dbService.deleteOrgSite);
+  const saveDirectoryUser = wrapSave(dbService.saveDirectoryUser);
+  const deleteDirectoryUser = wrapDel(dbService.deleteDirectoryUser);
+  const saveCustomRole = wrapSave(dbService.saveCustomRole);
+  const deleteCustomRole = wrapDel(dbService.deleteCustomRole);
+  const saveFormTemplate = wrapSave(dbService.saveFormTemplate);
+  const deleteFormTemplate = wrapDel(dbService.deleteFormTemplate);
+  const saveWorkflowTemplate = wrapSave(dbService.saveWorkflowTemplate);
+  const deleteWorkflowTemplate = wrapDel(dbService.deleteWorkflowTemplate);
+  const saveDashboardLayout = wrapSave(dbService.saveDashboardLayout);
+  const deleteDashboardLayout = wrapDel(dbService.deleteDashboardLayout);
+
   const clearAllFollowUps = async () => {
     await dbService.clearAllFollowUps();
     await reloadData();
@@ -624,6 +993,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         materialInventory,
         manifests,
         sampleReceivings,
+        testCatalog,
+        testRequests,
+        specRules,
+        coaDocuments,
+        coaDistributionLogs,
+        coaSettings,
+        limsAuditLogs,
+        qcSettings,
+        qcAcceptanceCriteria,
+        qcSamples,
+        qcBatches,
+        qcControlChartConfigs,
+        qcProficiencyTests,
+        qmsAudits,
+        qmsRisks,
+        qmsReviews,
+        controlledDocuments,
+        deviations,
+        operationalLogsheets,
+        samplingSchedules,
+        orgSites,
+        directoryUsers,
+        customRoles,
+        formTemplates,
+        workflowTemplates,
+        dashboardLayouts,
         userProfile,
         notifications,
         markNotificationAsRead,
@@ -659,6 +1054,52 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteManifest,
         saveSampleReceiving,
         deleteSampleReceiving,
+        saveTestCatalogItem,
+        saveManyTestCatalogItems,
+        deleteTestCatalogItem,
+        saveTestRequest,
+        deleteTestRequest,
+        saveSpecRule,
+        deleteSpecRule,
+        saveCoaDocument,
+        addCoaDistributionLog,
+        saveCoaTemplateSettings,
+        appendLimsAuditLog,
+        saveQcOrgSettings,
+        saveQcAcceptanceCriteria,
+        deleteQcAcceptanceCriteria,
+        saveQcSample,
+        saveQcBatch,
+        saveQcControlChartConfig,
+        deleteQcControlChartConfig,
+        saveQcProficiencyTest,
+        deleteQcProficiencyTest,
+        saveQmsAudit,
+        deleteQmsAudit,
+        saveQmsRisk,
+        deleteQmsRisk,
+        saveQmsReview,
+        deleteQmsReview,
+        saveControlledDocument,
+        deleteControlledDocument,
+        saveDeviation,
+        deleteDeviation,
+        saveOperationalLogsheet,
+        deleteOperationalLogsheet,
+        saveSamplingSchedule,
+        deleteSamplingSchedule,
+        saveOrgSite,
+        deleteOrgSite,
+        saveDirectoryUser,
+        deleteDirectoryUser,
+        saveCustomRole,
+        deleteCustomRole,
+        saveFormTemplate,
+        deleteFormTemplate,
+        saveWorkflowTemplate,
+        deleteWorkflowTemplate,
+        saveDashboardLayout,
+        deleteDashboardLayout,
         updateProfile,
         resetToDemo,
       }}

@@ -48,7 +48,13 @@ export const Sidebar: React.FC = () => {
     activities,
     materialInventory,
     sampleReceivings,
+    testRequests,
+    coaDocuments,
+    qcSamples,
+    qcBatches,
     equipment,
+    deviations,
+    samplingSchedules,
     userProfile,
   } = useApp();
 
@@ -129,11 +135,73 @@ export const Sidebar: React.FC = () => {
     const pendingSamplesCount = sampleReceivings.filter(
       (s) => s.status === 'Pending Registration'
     ).length;
+    const pendingTestRequestsCount = testRequests.filter(
+      (r) => r.status === 'Submitted' || r.status === 'On Hold'
+    ).length;
+    const pendingAnalyticalCount = samplingPoints.reduce(
+      (sum, sp) =>
+        sum +
+        sp.parameters.filter(
+          (p) =>
+            p.reviewStatus === 'Pending Review' ||
+            p.approvalStatus === 'Pending Approval'
+        ).length,
+      0
+    );
     const inventoryAlertCount = materialInventory.filter(
       (m) => isRecordExpired(m) || isRecordWarning(m)
     ).length;
     const hasExpiredMaterial = materialInventory.some((m) => isRecordExpired(m));
+    const pendingCoaCount = coaDocuments.filter(
+      (c) =>
+        c.status === 'Draft' ||
+        c.status === 'Awaiting Approval' ||
+        c.status === 'Ready to Issue'
+    ).length;
+    const hasAwaitingOrDraftCoa = coaDocuments.some(
+      (c) => c.status === 'Awaiting Approval' || c.status === 'Draft'
+    );
+    const qcFailCount = qcSamples.filter(
+      (s) => s.evaluation === 'FAIL' && s.workflowStatus !== 'Approved'
+    ).length;
+    const qcHoldBatchCount = qcBatches.filter(
+      (b) => b.status === 'On Hold' || b.status === 'QC Failed' || b.releaseStatus === 'On Hold'
+    ).length;
+    const qcPendingReviewCount = qcSamples.filter(
+      (s) => s.workflowStatus === 'Submitted' || s.workflowStatus === 'Under Review'
+    ).length;
+    const qcAttentionCount = qcFailCount + qcHoldBatchCount + qcPendingReviewCount;
+    const hasQcFailOrHold = qcFailCount > 0 || qcHoldBatchCount > 0;
     const equipmentDueCount = equipment.filter((e) => isEquipmentMaintenanceDue(e)).length;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const calibrationOverdueCount = equipment.filter((e) => e.calibrationStatus === 'Overdue').length;
+    const calibrationDueSoonCount = equipment.filter((e) => e.calibrationStatus === 'Due Soon').length;
+    const calibrationAttentionCount = calibrationOverdueCount + calibrationDueSoonCount;
+    const chemRecords = materialInventory.filter(
+      (m) => m.category === 'Chemical' || m.category === 'Reagent'
+    );
+    const chemAlertCount = chemRecords.filter(
+      (m) =>
+        isRecordExpired(m) ||
+        Boolean(m.postOpeningExpiryDate && m.postOpeningExpiryDate < todayStr) ||
+        Boolean(m.reorderRequested) ||
+        (m.minStockLevel !== undefined && m.qty <= m.minStockLevel)
+    ).length;
+    const chemHasExpired = chemRecords.some(
+      (m) =>
+        isRecordExpired(m) ||
+        Boolean(m.postOpeningExpiryDate && m.postOpeningExpiryDate < todayStr)
+    );
+    const openDeviationsCount = deviations.filter((d) => d.status !== 'Closed').length;
+    const hasCriticalDeviation = deviations.some(
+      (d) => d.status !== 'Closed' && (d.severity === 'Critical' || d.severity === 'High')
+    );
+    const missedSamplingCount = samplingSchedules.filter(
+      (s) =>
+        s.status === 'Missed' ||
+        s.status === 'Delayed' ||
+        (s.status === 'Scheduled' && s.scheduledDate < todayStr)
+    ).length;
 
     return {
       'daily-log':
@@ -150,6 +218,25 @@ export const Sidebar: React.FC = () => {
         pendingSamplesCount > 0
           ? { count: pendingSamplesCount, variant: 'warning' }
           : undefined,
+      'test-requests':
+        pendingTestRequestsCount > 0
+          ? {
+              count: pendingTestRequestsCount,
+              variant: testRequests.some((r) => r.status === 'On Hold') ? 'warning' : 'info',
+            }
+          : undefined,
+      'analytical-results':
+        pendingAnalyticalCount > 0
+          ? { count: pendingAnalyticalCount, variant: 'info' }
+          : undefined,
+      'qc-management':
+        qcAttentionCount > 0
+          ? { count: qcAttentionCount, variant: hasQcFailOrHold ? 'danger' : 'info' }
+          : undefined,
+      'certificate-of-analysis':
+        pendingCoaCount > 0
+          ? { count: pendingCoaCount, variant: hasAwaitingOrDraftCoa ? 'warning' : 'info' }
+          : undefined,
       'material-inventory':
         inventoryAlertCount > 0
           ? {
@@ -161,15 +248,43 @@ export const Sidebar: React.FC = () => {
         equipmentDueCount > 0
           ? { count: equipmentDueCount, variant: 'warning' }
           : undefined,
+      'calibration-management':
+        calibrationAttentionCount > 0
+          ? {
+              count: calibrationAttentionCount,
+              variant: calibrationOverdueCount > 0 ? 'danger' : 'warning',
+            }
+          : undefined,
+      'chemical-reagents':
+        chemAlertCount > 0
+          ? { count: chemAlertCount, variant: chemHasExpired ? 'danger' : 'warning' }
+          : undefined,
+      'deviation-capa':
+        openDeviationsCount > 0
+          ? {
+              count: openDeviationsCount,
+              variant: hasCriticalDeviation ? 'danger' : 'warning',
+            }
+          : undefined,
+      'sampling-schedule':
+        missedSamplingCount > 0
+          ? { count: missedSamplingCount, variant: 'warning' }
+          : undefined,
     };
   }, [
     activities.length,
+    coaDocuments,
+    deviations,
     equipment,
     followUps,
     labRecords,
     materialInventory,
+    qcBatches,
+    qcSamples,
     sampleReceivings,
     samplingPoints,
+    samplingSchedules,
+    testRequests,
   ]);
 
   const toggleGroup = (groupId: NavGroupId) => {

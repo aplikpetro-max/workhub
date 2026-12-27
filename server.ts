@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 dotenv.config();
@@ -45,6 +46,195 @@ app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 // Health check endpoint for Cloud Run readiness/liveness
 app.get('/api/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
+});
+
+// ============================================================================
+// Public COA QR Verification Registry (Strictly Sanitized Metadata Only)
+// ============================================================================
+const DATA_DIR = path.resolve(__dirname, '.data');
+const COA_VERIFICATIONS_FILE = path.resolve(DATA_DIR, 'coa_verifications.json');
+const COA_TOKEN_PATTERN = /^[a-zA-Z0-9_-]{16,128}$/;
+const ALLOWED_COA_STATUSES = new Set([
+  'Draft',
+  'Awaiting Approval',
+  'Ready to Issue',
+  'Issued',
+  'Amended',
+  'Reissued',
+  'Cancelled',
+]);
+
+interface StoredPublicCoaVerification {
+  certificateNo: string;
+  organizationName: string;
+  laboratoryName: string;
+  sampleReference: string;
+  sampleType: string;
+  issueDate: string;
+  status: string;
+  version: number;
+  isValid: boolean;
+  validityNote: string;
+  previousCertificateNo?: string;
+  supersededByCertificateNo?: string;
+  verifiedAt: string;
+}
+
+function hashCoaToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function sanitizeStringField(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+function readCoaVerificationStore(): Record<string, StoredPublicCoaVerification> {
+  try {
+    if (!COA_VERIFICATIONS_FILE.startsWith(DATA_DIR + path.sep)) {
+      return {};
+    }
+    if (!fs.existsSync(COA_VERIFICATIONS_FILE)) {
+      return {};
+    }
+    const raw = fs.readFileSync(COA_VERIFICATIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, StoredPublicCoaVerification>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCoaVerificationStore(store: Record<string, StoredPublicCoaVerification>): void {
+  if (!COA_VERIFICATIONS_FILE.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid verification storage path');
+  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmpFile = path.resolve(DATA_DIR, `.coa_verifications.${process.pid}.${Date.now()}.tmp`);
+  if (!tmpFile.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid temporary storage path');
+  }
+  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf8');
+  fs.renameSync(tmpFile, COA_VERIFICATIONS_FILE);
+}
+
+function sanitizePublicCoaPayload(raw: unknown): StoredPublicCoaVerification | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  const certificateNo = sanitizeStringField(obj.certificateNo, 100);
+  const organizationName = sanitizeStringField(obj.organizationName, 160);
+  const laboratoryName = sanitizeStringField(obj.laboratoryName, 160);
+  const sampleReference = sanitizeStringField(obj.sampleReference, 120);
+  const sampleType = sanitizeStringField(obj.sampleType, 80);
+  const issueDate = sanitizeStringField(obj.issueDate, 32);
+  const status = sanitizeStringField(obj.status, 32);
+  const validityNote = sanitizeStringField(obj.validityNote, 400);
+  const versionNum = Number(obj.version);
+
+  if (
+    !certificateNo ||
+    !organizationName ||
+    !sampleReference ||
+    !ALLOWED_COA_STATUSES.has(status) ||
+    !Number.isInteger(versionNum) ||
+    versionNum < 1 ||
+    versionNum > 1000
+  ) {
+    return null;
+  }
+
+  const sanitized: StoredPublicCoaVerification = {
+    certificateNo,
+    organizationName,
+    laboratoryName: laboratoryName || organizationName,
+    sampleReference,
+    sampleType: sampleType || '-',
+    issueDate: issueDate || '-',
+    status,
+    version: versionNum,
+    isValid: Boolean(obj.isValid) && (status === 'Issued' || status === 'Amended' || status === 'Reissued'),
+    validityNote: validityNote || 'Certificate status retrieved from registry.',
+    verifiedAt: new Date().toISOString(),
+  };
+
+  const prevNo = sanitizeStringField(obj.previousCertificateNo, 100);
+  if (prevNo) sanitized.previousCertificateNo = prevNo;
+
+  const supersededByNo = sanitizeStringField(obj.supersededByCertificateNo, 100);
+  if (supersededByNo) {
+    sanitized.supersededByCertificateNo = supersededByNo;
+    sanitized.isValid = false;
+  }
+
+  return sanitized;
+}
+
+app.post('/api/coa/register-public-verification', (req: Request, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!COA_TOKEN_PATTERN.test(token)) {
+      return res.status(400).json({ error: 'Invalid verification token format' });
+    }
+
+    const sanitized = sanitizePublicCoaPayload(req.body?.payload);
+    if (!sanitized) {
+      return res.status(400).json({ error: 'Invalid public verification payload' });
+    }
+
+    const tokenHash = hashCoaToken(token);
+    const store = readCoaVerificationStore();
+    store[tokenHash] = sanitized;
+    writeCoaVerificationStore(store);
+
+    return res.status(200).json({
+      success: true,
+      certificateNo: sanitized.certificateNo,
+      status: sanitized.status,
+      updatedAt: sanitized.verifiedAt,
+    });
+  } catch (err) {
+    console.error('[WorkHub] COA public verification registration error:', err);
+    return res.status(500).json({ error: 'Failed to register public verification metadata' });
+  }
+});
+
+app.get('/api/public/verify-coa/:token', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rawToken = typeof req.params.token === 'string' ? req.params.token.trim() : '';
+  if (!COA_TOKEN_PATTERN.test(rawToken)) {
+    return res.status(400).json({ verified: false, error: 'Invalid verification code format' });
+  }
+
+  const tokenHash = hashCoaToken(rawToken);
+  const store = readCoaVerificationStore();
+  const entry = store[tokenHash];
+
+  if (!entry) {
+    return res.status(404).json({ verified: false, error: 'Certificate not found' });
+  }
+
+  return res.status(200).json({
+    verified: true,
+    payload: {
+      certificateNo: entry.certificateNo,
+      organizationName: entry.organizationName,
+      laboratoryName: entry.laboratoryName,
+      sampleReference: entry.sampleReference,
+      sampleType: entry.sampleType,
+      issueDate: entry.issueDate,
+      status: entry.status,
+      version: entry.version,
+      isValid: entry.isValid,
+      validityNote: entry.validityNote,
+      previousCertificateNo: entry.previousCertificateNo,
+      supersededByCertificateNo: entry.supersededByCertificateNo,
+      verifiedAt: new Date().toISOString(),
+      source: 'server',
+    },
+  });
 });
 
 // Lazy-safe Gemini Client initialization

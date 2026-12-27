@@ -13,6 +13,34 @@ import {
   MaterialInventoryRecord,
   ManifestRecord,
   SampleReceivingRecord,
+  TestCatalogItem,
+  TestRequestRecord,
+  SpecificationRule,
+  CoaDocument,
+  CoaNumberSequence,
+  CoaDistributionLog,
+  CoaTemplateSettings,
+  LimsAuditLogEntry,
+  CoaNumberingConfig,
+  QcOrgSettings,
+  QcAcceptanceCriteria,
+  QcSampleRecord,
+  QcBatchRecord,
+  QcControlChartConfig,
+  QcProficiencyTestRecord,
+  QmsAuditRecord,
+  QmsRiskRecord,
+  QmsManagementReviewRecord,
+  ControlledDocumentRecord,
+  DeviationCapaRecord,
+  OperationalLogsheetRecord,
+  SamplingScheduleRecord,
+  OrgSiteRecord,
+  DirectoryUserRecord,
+  CustomRoleRecord,
+  FormTemplateRecord,
+  WorkflowTemplateRecord,
+  DashboardLayoutRecord,
 } from '../types';
 import {
   defaultUserProfile,
@@ -27,7 +55,7 @@ import {
 } from './sampleData';
 
 const DB_NAME = 'WorkHub_DB';
-const DB_VERSION = 4;
+const DB_VERSION = 9;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -96,6 +124,157 @@ export async function getDB(): Promise<IDBPDatabase> {
           srStore.createIndex('by-received-date', 'receivedDate');
           srStore.createIndex('by-status', 'status');
           srStore.createIndex('by-register-no', 'registerNo');
+        }
+        if (!db.objectStoreNames.contains('testCatalog')) {
+          const catStore = db.createObjectStore('testCatalog', { keyPath: 'id' });
+          catStore.createIndex('by-org', 'organizationId');
+          catStore.createIndex('by-category', 'category');
+        }
+        if (!db.objectStoreNames.contains('testRequests')) {
+          const trStore = db.createObjectStore('testRequests', { keyPath: 'id' });
+          trStore.createIndex('by-org', 'organizationId');
+          trStore.createIndex('by-request-no', 'requestNo');
+          trStore.createIndex('by-sample-receiving-id', 'sampleReceivingId');
+          trStore.createIndex('by-sample-id', 'sampleId');
+          trStore.createIndex('by-status', 'status');
+          trStore.createIndex('by-due-date', 'dueDate');
+        }
+        if (!db.objectStoreNames.contains('specRules')) {
+          const specStore = db.createObjectStore('specRules', { keyPath: 'id' });
+          specStore.createIndex('by-org', 'organizationId');
+          specStore.createIndex('by-parameter', 'parameterName');
+        }
+        if (!db.objectStoreNames.contains('coaDocuments')) {
+          const coaStore = db.createObjectStore('coaDocuments', { keyPath: 'id' });
+          coaStore.createIndex('by-org', 'organizationId');
+          coaStore.createIndex('by-certificate-no', 'certificateNo', { unique: true });
+          coaStore.createIndex('by-sample-id', 'sampleSnapshot.sampleId');
+          coaStore.createIndex('by-status', 'status');
+          coaStore.createIndex('by-verification-token', 'verificationToken', { unique: true });
+        }
+        if (!db.objectStoreNames.contains('coaNumberSequences')) {
+          const seqStore = db.createObjectStore('coaNumberSequences', { keyPath: 'id' });
+          seqStore.createIndex('by-org', 'organizationId');
+        }
+        if (!db.objectStoreNames.contains('coaDistributionLogs')) {
+          const distStore = db.createObjectStore('coaDistributionLogs', { keyPath: 'id' });
+          distStore.createIndex('by-org', 'organizationId');
+          distStore.createIndex('by-coa-id', 'coaId');
+        }
+        if (!db.objectStoreNames.contains('coaSettings')) {
+          db.createObjectStore('coaSettings', { keyPath: 'organizationId' });
+        }
+        if (!db.objectStoreNames.contains('limsAuditLogs')) {
+          const auditStore = db.createObjectStore('limsAuditLogs', { keyPath: 'id' });
+          auditStore.createIndex('by-org', 'organizationId');
+          auditStore.createIndex('by-entity', 'entityId');
+          auditStore.createIndex('by-timestamp', 'timestamp');
+        }
+        // WorkHub_DB v8 — Quality Control (QC) Management (strictly additive)
+        if (!db.objectStoreNames.contains('qcSettings')) {
+          db.createObjectStore('qcSettings', { keyPath: 'organizationId' });
+        }
+        if (!db.objectStoreNames.contains('qcAcceptanceCriteria')) {
+          const critStore = db.createObjectStore('qcAcceptanceCriteria', { keyPath: 'id' });
+          critStore.createIndex('by-org', 'organizationId');
+          critStore.createIndex('by-parameter', 'parameterName');
+          critStore.createIndex('by-qc-type', 'qcType');
+        }
+        if (!db.objectStoreNames.contains('qcSamples')) {
+          const qcsStore = db.createObjectStore('qcSamples', { keyPath: 'id' });
+          qcsStore.createIndex('by-org', 'organizationId');
+          qcsStore.createIndex('by-qc-type', 'qcType');
+          qcsStore.createIndex('by-batch-id', 'batchId');
+          qcsStore.createIndex('by-analysis-date', 'analysisDate');
+          qcsStore.createIndex('by-evaluation', 'evaluation');
+        }
+        if (!db.objectStoreNames.contains('qcBatches')) {
+          const qcbStore = db.createObjectStore('qcBatches', { keyPath: 'id' });
+          qcbStore.createIndex('by-org', 'organizationId');
+          qcbStore.createIndex('by-batch-no', 'batchNo', { unique: true });
+          qcbStore.createIndex('by-status', 'status');
+          qcbStore.createIndex('by-method', 'method');
+        }
+        if (!db.objectStoreNames.contains('qcControlChartConfigs')) {
+          const ccStore = db.createObjectStore('qcControlChartConfigs', { keyPath: 'id' });
+          ccStore.createIndex('by-org', 'organizationId');
+          ccStore.createIndex('by-parameter', 'parameterName');
+        }
+        if (!db.objectStoreNames.contains('qcProficiencyTests')) {
+          const ptStore = db.createObjectStore('qcProficiencyTests', { keyPath: 'id' });
+          ptStore.createIndex('by-org', 'organizationId');
+          ptStore.createIndex('by-parameter', 'parameterName');
+          ptStore.createIndex('by-submission-date', 'submissionDate');
+        }
+        // WorkHub_DB v9 — Quality & Compliance, Asset & Operations, System Administration (strictly additive)
+        if (!db.objectStoreNames.contains('qmsAudits')) {
+          const s = db.createObjectStore('qmsAudits', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-date', 'auditDate');
+          s.createIndex('by-status', 'status');
+        }
+        if (!db.objectStoreNames.contains('qmsRisks')) {
+          const s = db.createObjectStore('qmsRisks', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-status', 'status');
+        }
+        if (!db.objectStoreNames.contains('qmsReviews')) {
+          const s = db.createObjectStore('qmsReviews', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-date', 'reviewDate');
+        }
+        if (!db.objectStoreNames.contains('controlledDocuments')) {
+          const s = db.createObjectStore('controlledDocuments', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-doc-no', 'docNo', { unique: true });
+          s.createIndex('by-category', 'category');
+          s.createIndex('by-status', 'status');
+        }
+        if (!db.objectStoreNames.contains('deviations')) {
+          const s = db.createObjectStore('deviations', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-date', 'eventDate');
+          s.createIndex('by-status', 'status');
+        }
+        if (!db.objectStoreNames.contains('operationalLogsheets')) {
+          const s = db.createObjectStore('operationalLogsheets', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-date', 'logDate');
+          s.createIndex('by-shift', 'shift');
+        }
+        if (!db.objectStoreNames.contains('samplingSchedules')) {
+          const s = db.createObjectStore('samplingSchedules', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-next-due', 'nextDueDate');
+          s.createIndex('by-status', 'status');
+        }
+        if (!db.objectStoreNames.contains('orgSites')) {
+          const s = db.createObjectStore('orgSites', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+        }
+        if (!db.objectStoreNames.contains('directoryUsers')) {
+          const s = db.createObjectStore('directoryUsers', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-email', 'email', { unique: true });
+        }
+        if (!db.objectStoreNames.contains('customRoles')) {
+          const s = db.createObjectStore('customRoles', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+        }
+        if (!db.objectStoreNames.contains('formTemplates')) {
+          const s = db.createObjectStore('formTemplates', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-module', 'moduleKey');
+        }
+        if (!db.objectStoreNames.contains('workflowTemplates')) {
+          const s = db.createObjectStore('workflowTemplates', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-module', 'moduleKey');
+        }
+        if (!db.objectStoreNames.contains('dashboardLayouts')) {
+          const s = db.createObjectStore('dashboardLayouts', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-role', 'roleProfile');
         }
       },
     });
@@ -545,6 +724,427 @@ export async function deleteSampleReceiving(id: string): Promise<void> {
   await db.delete('sampleReceivings', id);
 }
 
+// TEST CATALOG (MASTER DATA FOUNDATION) CRUD
+export async function getAllTestCatalog(organizationId?: string): Promise<TestCatalogItem[]> {
+  const db = await getDB();
+  const list: TestCatalogItem[] = await db.getAll('testCatalog');
+  const filtered = organizationId
+    ? list.filter((item) => item.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function saveTestCatalogItem(item: TestCatalogItem): Promise<void> {
+  const db = await getDB();
+  await db.put('testCatalog', item);
+}
+
+export async function saveManyTestCatalogItems(items: TestCatalogItem[]): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('testCatalog', 'readwrite');
+  for (const item of items) {
+    await tx.objectStore('testCatalog').put(item);
+  }
+  await tx.done;
+}
+
+export async function deleteTestCatalogItem(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('testCatalog', id);
+}
+
+// TEST REQUESTS CRUD (FK-linked to sampleReceivings)
+export async function getAllTestRequests(organizationId?: string): Promise<TestRequestRecord[]> {
+  const db = await getDB();
+  const list: TestRequestRecord[] = await db.getAll('testRequests');
+  const filtered = organizationId
+    ? list.filter((item) => item.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveTestRequest(record: TestRequestRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('testRequests', record);
+}
+
+export async function deleteTestRequest(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('testRequests', id);
+}
+
+// SPECIFICATION RULES (CONFIGURABLE LIMITS) CRUD
+export async function getAllSpecRules(organizationId?: string): Promise<SpecificationRule[]> {
+  const db = await getDB();
+  const list: SpecificationRule[] = await db.getAll('specRules');
+  const filtered = organizationId
+    ? list.filter((item) => item.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => a.parameterName.localeCompare(b.parameterName));
+}
+
+export async function saveSpecRule(rule: SpecificationRule): Promise<void> {
+  const db = await getDB();
+  await db.put('specRules', rule);
+}
+
+export async function deleteSpecRule(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('specRules', id);
+}
+
+// ============================================================
+// COA DOCUMENTS, NUMBERING SEQUENCES, SETTINGS & DISTRIBUTION
+// ============================================================
+export async function getAllCoaDocuments(organizationId?: string): Promise<CoaDocument[]> {
+  const db = await getDB();
+  const list: CoaDocument[] = await db.getAll('coaDocuments');
+  const filtered = organizationId
+    ? list.filter((d) => d.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getCoaByVerificationToken(token: string): Promise<CoaDocument | undefined> {
+  const db = await getDB();
+  return db.getFromIndex('coaDocuments', 'by-verification-token', token);
+}
+
+export async function saveCoaDocument(doc: CoaDocument): Promise<void> {
+  const db = await getDB();
+  await db.put('coaDocuments', doc);
+}
+
+/**
+ * Atomically allocates the next sequential certificate number inside a single
+ * readwrite IndexedDB transaction to prevent duplicate certificate numbers.
+ */
+export async function allocateNextCoaNumber(
+  organizationId: string,
+  numbering: CoaNumberingConfig,
+  dateRef: Date = new Date()
+): Promise<string> {
+  const db = await getDB();
+  const year = String(dateRef.getFullYear());
+  const month = String(dateRef.getMonth() + 1).padStart(2, '0');
+  const siteCode = (numbering.siteCode || 'SITE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const prefix = (numbering.prefix || 'COA').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const sep = numbering.separator || '-';
+  const padding = Math.min(Math.max(Number(numbering.padding) || 4, 2), 8);
+
+  const periodKey =
+    numbering.resetRule === 'monthly'
+      ? `${year}-${month}`
+      : numbering.resetRule === 'never'
+      ? 'ALL'
+      : year;
+
+  const seqId = `${organizationId}::${siteCode}::${periodKey}`;
+
+  const tx = db.transaction(['coaNumberSequences', 'coaDocuments'], 'readwrite');
+  const seqStore = tx.objectStore('coaNumberSequences');
+  const existing = (await seqStore.get(seqId)) as CoaNumberSequence | undefined;
+  const coaStore = tx.objectStore('coaDocuments');
+  const certIdx = coaStore.index('by-certificate-no');
+
+  let nextNum = (existing?.lastNumber ?? 0) + 1;
+  let candidate = '';
+
+  // Ensure uniqueness against existing certificates even if sequences were imported/modified
+  while (true) {
+    const parts: string[] = [prefix];
+    if (siteCode) parts.push(siteCode);
+    if (numbering.includeYear) parts.push(year);
+    if (numbering.includeMonth) parts.push(month);
+    parts.push(String(nextNum).padStart(padding, '0'));
+    if (numbering.suffix?.trim()) parts.push(numbering.suffix.trim().toUpperCase());
+    candidate = parts.join(sep);
+
+    const collision = await certIdx.get(candidate);
+    if (!collision) break;
+    nextNum += 1;
+  }
+
+  await seqStore.put({
+    id: seqId,
+    organizationId,
+    siteCode,
+    periodKey,
+    lastNumber: nextNum,
+    updatedAt: new Date().toISOString(),
+  } satisfies CoaNumberSequence);
+
+  await tx.done;
+  return candidate;
+}
+
+export async function getCoaTemplateSettings(
+  organizationId: string
+): Promise<CoaTemplateSettings | undefined> {
+  const db = await getDB();
+  return db.get('coaSettings', organizationId);
+}
+
+export async function saveCoaTemplateSettings(settings: CoaTemplateSettings): Promise<void> {
+  const db = await getDB();
+  await db.put('coaSettings', settings);
+}
+
+export async function getAllCoaDistributionLogs(
+  organizationId?: string
+): Promise<CoaDistributionLog[]> {
+  const db = await getDB();
+  const list: CoaDistributionLog[] = await db.getAll('coaDistributionLogs');
+  const filtered = organizationId
+    ? list.filter((l) => l.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+}
+
+export async function addCoaDistributionLog(log: CoaDistributionLog): Promise<void> {
+  const db = await getDB();
+  await db.put('coaDistributionLogs', log);
+}
+
+// ============================================================
+// LIMS AUDIT LOGS (APPEND-ONLY)
+// ============================================================
+export async function getAllLimsAuditLogs(organizationId?: string): Promise<LimsAuditLogEntry[]> {
+  const db = await getDB();
+  const list: LimsAuditLogEntry[] = await db.getAll('limsAuditLogs');
+  const filtered = organizationId
+    ? list.filter((l) => l.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+export async function appendLimsAuditLog(entry: LimsAuditLogEntry): Promise<void> {
+  const db = await getDB();
+  await db.add('limsAuditLogs', entry);
+}
+
+// ============================================================
+// QUALITY CONTROL (QC) MANAGEMENT CRUD
+// ============================================================
+export async function getQcOrgSettings(
+  organizationId: string
+): Promise<QcOrgSettings | undefined> {
+  const db = await getDB();
+  return db.get('qcSettings', organizationId);
+}
+
+export async function saveQcOrgSettings(settings: QcOrgSettings): Promise<void> {
+  const db = await getDB();
+  await db.put('qcSettings', settings);
+}
+
+export async function getAllQcAcceptanceCriteria(
+  organizationId?: string
+): Promise<QcAcceptanceCriteria[]> {
+  const db = await getDB();
+  const list: QcAcceptanceCriteria[] = await db.getAll('qcAcceptanceCriteria');
+  const filtered = organizationId
+    ? list.filter((c) => c.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => a.parameterName.localeCompare(b.parameterName));
+}
+
+export async function saveQcAcceptanceCriteria(criteria: QcAcceptanceCriteria): Promise<void> {
+  const db = await getDB();
+  await db.put('qcAcceptanceCriteria', criteria);
+}
+
+export async function deleteQcAcceptanceCriteria(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('qcAcceptanceCriteria', id);
+}
+
+export async function getAllQcSamples(organizationId?: string): Promise<QcSampleRecord[]> {
+  const db = await getDB();
+  const list: QcSampleRecord[] = await db.getAll('qcSamples');
+  const filtered = organizationId
+    ? list.filter((s) => s.organizationId === organizationId)
+    : list;
+  return filtered.sort(
+    (a, b) =>
+      `${b.analysisDate}T${b.analysisTime || '00:00'}`.localeCompare(
+        `${a.analysisDate}T${a.analysisTime || '00:00'}`
+      ) || b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+export async function saveQcSample(sample: QcSampleRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('qcSamples', sample);
+}
+
+export async function getAllQcBatches(organizationId?: string): Promise<QcBatchRecord[]> {
+  const db = await getDB();
+  const list: QcBatchRecord[] = await db.getAll('qcBatches');
+  const filtered = organizationId
+    ? list.filter((b) => b.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveQcBatch(batch: QcBatchRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('qcBatches', batch);
+}
+
+export async function allocateNextQcSampleId(
+  organizationId: string,
+  year: number = new Date().getFullYear()
+): Promise<string> {
+  const db = await getDB();
+  const list: QcSampleRecord[] = await db.getAll('qcSamples');
+  const prefix = `QC-${year}-`;
+  let maxNum = 0;
+  for (const s of list) {
+    if (s.organizationId === organizationId && s.qcId.startsWith(prefix)) {
+      const n = parseInt(s.qcId.slice(prefix.length), 10);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export async function allocateNextQcBatchNumber(
+  organizationId: string,
+  year: number = new Date().getFullYear()
+): Promise<string> {
+  const db = await getDB();
+  const list: QcBatchRecord[] = await db.getAll('qcBatches');
+  const prefix = `QCB-${year}-`;
+  let maxNum = 0;
+  for (const b of list) {
+    if (b.organizationId === organizationId && b.batchNo.startsWith(prefix)) {
+      const n = parseInt(b.batchNo.slice(prefix.length), 10);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export async function getAllQcControlChartConfigs(
+  organizationId?: string
+): Promise<QcControlChartConfig[]> {
+  const db = await getDB();
+  const list: QcControlChartConfig[] = await db.getAll('qcControlChartConfigs');
+  const filtered = organizationId
+    ? list.filter((c) => c.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function saveQcControlChartConfig(config: QcControlChartConfig): Promise<void> {
+  const db = await getDB();
+  await db.put('qcControlChartConfigs', config);
+}
+
+export async function deleteQcControlChartConfig(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('qcControlChartConfigs', id);
+}
+
+export async function getAllQcProficiencyTests(
+  organizationId?: string
+): Promise<QcProficiencyTestRecord[]> {
+  const db = await getDB();
+  const list: QcProficiencyTestRecord[] = await db.getAll('qcProficiencyTests');
+  const filtered = organizationId
+    ? list.filter((p) => p.organizationId === organizationId)
+    : list;
+  return filtered.sort((a, b) => b.submissionDate.localeCompare(a.submissionDate));
+}
+
+export async function saveQcProficiencyTest(record: QcProficiencyTestRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('qcProficiencyTests', record);
+}
+
+export async function deleteQcProficiencyTest(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('qcProficiencyTests', id);
+}
+
+// ============================================================
+// WORKHUB_DB v9 CRUD HELPERS (QMS, DOCS, CAPA, OPS, ADMIN)
+// ============================================================
+async function getOrgScopedList<T extends { organizationId: string }>(
+  storeName: string,
+  organizationId?: string
+): Promise<T[]> {
+  const db = await getDB();
+  const list: T[] = await db.getAll(storeName);
+  return organizationId ? list.filter((r) => r.organizationId === organizationId) : list;
+}
+
+export const getAllQmsAudits = async (orgId?: string) =>
+  (await getOrgScopedList<QmsAuditRecord>('qmsAudits', orgId)).sort((a, b) => b.auditDate.localeCompare(a.auditDate));
+export const saveQmsAudit = async (r: QmsAuditRecord) => (await getDB()).put('qmsAudits', r);
+export const deleteQmsAudit = async (id: string) => (await getDB()).delete('qmsAudits', id);
+
+export const getAllQmsRisks = async (orgId?: string) =>
+  (await getOrgScopedList<QmsRiskRecord>('qmsRisks', orgId)).sort((a, b) => b.riskScore - a.riskScore);
+export const saveQmsRisk = async (r: QmsRiskRecord) => (await getDB()).put('qmsRisks', r);
+export const deleteQmsRisk = async (id: string) => (await getDB()).delete('qmsRisks', id);
+
+export const getAllQmsReviews = async (orgId?: string) =>
+  (await getOrgScopedList<QmsManagementReviewRecord>('qmsReviews', orgId)).sort((a, b) => b.reviewDate.localeCompare(a.reviewDate));
+export const saveQmsReview = async (r: QmsManagementReviewRecord) => (await getDB()).put('qmsReviews', r);
+export const deleteQmsReview = async (id: string) => (await getDB()).delete('qmsReviews', id);
+
+export const getAllControlledDocuments = async (orgId?: string) =>
+  (await getOrgScopedList<ControlledDocumentRecord>('controlledDocuments', orgId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+export const saveControlledDocument = async (r: ControlledDocumentRecord) => (await getDB()).put('controlledDocuments', r);
+export const deleteControlledDocument = async (id: string) => (await getDB()).delete('controlledDocuments', id);
+
+export const getAllDeviations = async (orgId?: string) =>
+  (await getOrgScopedList<DeviationCapaRecord>('deviations', orgId)).sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+export const saveDeviation = async (r: DeviationCapaRecord) => (await getDB()).put('deviations', r);
+export const deleteDeviation = async (id: string) => (await getDB()).delete('deviations', id);
+
+export const getAllOperationalLogsheets = async (orgId?: string) =>
+  (await getOrgScopedList<OperationalLogsheetRecord>('operationalLogsheets', orgId)).sort((a, b) => b.logDate.localeCompare(a.logDate));
+export const saveOperationalLogsheet = async (r: OperationalLogsheetRecord) => (await getDB()).put('operationalLogsheets', r);
+export const deleteOperationalLogsheet = async (id: string) => (await getDB()).delete('operationalLogsheets', id);
+
+export const getAllSamplingSchedules = async (orgId?: string) =>
+  (await getOrgScopedList<SamplingScheduleRecord>('samplingSchedules', orgId)).sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
+export const saveSamplingSchedule = async (r: SamplingScheduleRecord) => (await getDB()).put('samplingSchedules', r);
+export const deleteSamplingSchedule = async (id: string) => (await getDB()).delete('samplingSchedules', id);
+
+export const getAllOrgSites = async (orgId?: string) =>
+  (await getOrgScopedList<OrgSiteRecord>('orgSites', orgId)).sort((a, b) => a.code.localeCompare(b.code));
+export const saveOrgSite = async (r: OrgSiteRecord) => (await getDB()).put('orgSites', r);
+export const deleteOrgSite = async (id: string) => (await getDB()).delete('orgSites', id);
+
+export const getAllDirectoryUsers = async (orgId?: string) =>
+  (await getOrgScopedList<DirectoryUserRecord>('directoryUsers', orgId)).sort((a, b) => a.fullName.localeCompare(b.fullName));
+export const saveDirectoryUser = async (r: DirectoryUserRecord) => (await getDB()).put('directoryUsers', r);
+export const deleteDirectoryUser = async (id: string) => (await getDB()).delete('directoryUsers', id);
+
+export const getAllCustomRoles = async (orgId?: string) =>
+  (await getOrgScopedList<CustomRoleRecord>('customRoles', orgId)).sort((a, b) => a.name.localeCompare(b.name));
+export const saveCustomRole = async (r: CustomRoleRecord) => (await getDB()).put('customRoles', r);
+export const deleteCustomRole = async (id: string) => (await getDB()).delete('customRoles', id);
+
+export const getAllFormTemplates = async (orgId?: string) =>
+  (await getOrgScopedList<FormTemplateRecord>('formTemplates', orgId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+export const saveFormTemplate = async (r: FormTemplateRecord) => (await getDB()).put('formTemplates', r);
+export const deleteFormTemplate = async (id: string) => (await getDB()).delete('formTemplates', id);
+
+export const getAllWorkflowTemplates = async (orgId?: string) =>
+  (await getOrgScopedList<WorkflowTemplateRecord>('workflowTemplates', orgId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+export const saveWorkflowTemplate = async (r: WorkflowTemplateRecord) => (await getDB()).put('workflowTemplates', r);
+export const deleteWorkflowTemplate = async (id: string) => (await getDB()).delete('workflowTemplates', id);
+
+export const getAllDashboardLayouts = async (orgId?: string) =>
+  getOrgScopedList<DashboardLayoutRecord>('dashboardLayouts', orgId);
+export const saveDashboardLayout = async (r: DashboardLayoutRecord) => (await getDB()).put('dashboardLayouts', r);
+export const deleteDashboardLayout = async (id: string) => (await getDB()).delete('dashboardLayouts', id);
+
 // EXPORT / IMPORT DATABASE (BACKUP & RESTORE)
 export async function exportDatabaseBackup(): Promise<string> {
   const db = await getDB();
@@ -562,6 +1162,33 @@ export async function exportDatabaseBackup(): Promise<string> {
     materialInventory,
     manifests,
     sampleReceivings,
+    testCatalog,
+    testRequests,
+    specRules,
+    coaDocuments,
+    coaNumberSequences,
+    coaDistributionLogs,
+    coaSettings,
+    limsAuditLogs,
+    qcSettings,
+    qcAcceptanceCriteria,
+    qcSamples,
+    qcBatches,
+    qcControlChartConfigs,
+    qcProficiencyTests,
+    qmsAudits,
+    qmsRisks,
+    qmsReviews,
+    controlledDocuments,
+    deviations,
+    operationalLogsheets,
+    samplingSchedules,
+    orgSites,
+    directoryUsers,
+    customRoles,
+    formTemplates,
+    workflowTemplates,
+    dashboardLayouts,
   ] = await Promise.all([
     db.getAll('activities'),
     db.getAll('followUps'),
@@ -576,11 +1203,39 @@ export async function exportDatabaseBackup(): Promise<string> {
     db.getAll('materialInventory'),
     db.getAll('manifests'),
     db.getAll('sampleReceivings'),
+    db.getAll('testCatalog'),
+    db.getAll('testRequests'),
+    db.getAll('specRules'),
+    db.getAll('coaDocuments'),
+    db.getAll('coaNumberSequences'),
+    db.getAll('coaDistributionLogs'),
+    db.getAll('coaSettings'),
+    db.getAll('limsAuditLogs'),
+    db.getAll('qcSettings'),
+    db.getAll('qcAcceptanceCriteria'),
+    db.getAll('qcSamples'),
+    db.getAll('qcBatches'),
+    db.getAll('qcControlChartConfigs'),
+    db.getAll('qcProficiencyTests'),
+    db.getAll('qmsAudits'),
+    db.getAll('qmsRisks'),
+    db.getAll('qmsReviews'),
+    db.getAll('controlledDocuments'),
+    db.getAll('deviations'),
+    db.getAll('operationalLogsheets'),
+    db.getAll('samplingSchedules'),
+    db.getAll('orgSites'),
+    db.getAll('directoryUsers'),
+    db.getAll('customRoles'),
+    db.getAll('formTemplates'),
+    db.getAll('workflowTemplates'),
+    db.getAll('dashboardLayouts'),
   ]);
 
   const backupObject = {
     appName: 'WorkHub',
-    version: '2.2.0',
+    version: '2.7.0',
+    schemaVersion: DB_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
       activities,
@@ -596,6 +1251,33 @@ export async function exportDatabaseBackup(): Promise<string> {
       materialInventory,
       manifests,
       sampleReceivings,
+      testCatalog,
+      testRequests,
+      specRules,
+      coaDocuments,
+      coaNumberSequences,
+      coaDistributionLogs,
+      coaSettings,
+      limsAuditLogs,
+      qcSettings,
+      qcAcceptanceCriteria,
+      qcSamples,
+      qcBatches,
+      qcControlChartConfigs,
+      qcProficiencyTests,
+      qmsAudits,
+      qmsRisks,
+      qmsReviews,
+      controlledDocuments,
+      deviations,
+      operationalLogsheets,
+      samplingSchedules,
+      orgSites,
+      directoryUsers,
+      customRoles,
+      formTemplates,
+      workflowTemplates,
+      dashboardLayouts,
     },
   };
 
@@ -625,6 +1307,33 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
         'materialInventory',
         'manifests',
         'sampleReceivings',
+        'testCatalog',
+        'testRequests',
+        'specRules',
+        'coaDocuments',
+        'coaNumberSequences',
+        'coaDistributionLogs',
+        'coaSettings',
+        'limsAuditLogs',
+        'qcSettings',
+        'qcAcceptanceCriteria',
+        'qcSamples',
+        'qcBatches',
+        'qcControlChartConfigs',
+        'qcProficiencyTests',
+        'qmsAudits',
+        'qmsRisks',
+        'qmsReviews',
+        'controlledDocuments',
+        'deviations',
+        'operationalLogsheets',
+        'samplingSchedules',
+        'orgSites',
+        'directoryUsers',
+        'customRoles',
+        'formTemplates',
+        'workflowTemplates',
+        'dashboardLayouts',
       ],
       'readwrite'
     );
@@ -644,6 +1353,33 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
       tx.objectStore('materialInventory').clear(),
       tx.objectStore('manifests').clear(),
       tx.objectStore('sampleReceivings').clear(),
+      tx.objectStore('testCatalog').clear(),
+      tx.objectStore('testRequests').clear(),
+      tx.objectStore('specRules').clear(),
+      tx.objectStore('coaDocuments').clear(),
+      tx.objectStore('coaNumberSequences').clear(),
+      tx.objectStore('coaDistributionLogs').clear(),
+      tx.objectStore('coaSettings').clear(),
+      tx.objectStore('limsAuditLogs').clear(),
+      tx.objectStore('qcSettings').clear(),
+      tx.objectStore('qcAcceptanceCriteria').clear(),
+      tx.objectStore('qcSamples').clear(),
+      tx.objectStore('qcBatches').clear(),
+      tx.objectStore('qcControlChartConfigs').clear(),
+      tx.objectStore('qcProficiencyTests').clear(),
+      tx.objectStore('qmsAudits').clear(),
+      tx.objectStore('qmsRisks').clear(),
+      tx.objectStore('qmsReviews').clear(),
+      tx.objectStore('controlledDocuments').clear(),
+      tx.objectStore('deviations').clear(),
+      tx.objectStore('operationalLogsheets').clear(),
+      tx.objectStore('samplingSchedules').clear(),
+      tx.objectStore('orgSites').clear(),
+      tx.objectStore('directoryUsers').clear(),
+      tx.objectStore('customRoles').clear(),
+      tx.objectStore('formTemplates').clear(),
+      tx.objectStore('workflowTemplates').clear(),
+      tx.objectStore('dashboardLayouts').clear(),
     ]);
 
     if (Array.isArray(parsed.data.activities)) {
@@ -681,6 +1417,68 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
     }
     if (Array.isArray(parsed.data.sampleReceivings)) {
       for (const item of parsed.data.sampleReceivings) await tx.objectStore('sampleReceivings').put(item);
+    }
+    if (Array.isArray(parsed.data.testCatalog)) {
+      for (const item of parsed.data.testCatalog) await tx.objectStore('testCatalog').put(item);
+    }
+    if (Array.isArray(parsed.data.testRequests)) {
+      for (const item of parsed.data.testRequests) await tx.objectStore('testRequests').put(item);
+    }
+    if (Array.isArray(parsed.data.specRules)) {
+      for (const item of parsed.data.specRules) await tx.objectStore('specRules').put(item);
+    }
+    if (Array.isArray(parsed.data.coaDocuments)) {
+      for (const item of parsed.data.coaDocuments) await tx.objectStore('coaDocuments').put(item);
+    }
+    if (Array.isArray(parsed.data.coaNumberSequences)) {
+      for (const item of parsed.data.coaNumberSequences) await tx.objectStore('coaNumberSequences').put(item);
+    }
+    if (Array.isArray(parsed.data.coaDistributionLogs)) {
+      for (const item of parsed.data.coaDistributionLogs) await tx.objectStore('coaDistributionLogs').put(item);
+    }
+    if (Array.isArray(parsed.data.coaSettings)) {
+      for (const item of parsed.data.coaSettings) await tx.objectStore('coaSettings').put(item);
+    }
+    if (Array.isArray(parsed.data.limsAuditLogs)) {
+      for (const item of parsed.data.limsAuditLogs) await tx.objectStore('limsAuditLogs').put(item);
+    }
+    if (Array.isArray(parsed.data.qcSettings)) {
+      for (const item of parsed.data.qcSettings) await tx.objectStore('qcSettings').put(item);
+    }
+    if (Array.isArray(parsed.data.qcAcceptanceCriteria)) {
+      for (const item of parsed.data.qcAcceptanceCriteria) await tx.objectStore('qcAcceptanceCriteria').put(item);
+    }
+    if (Array.isArray(parsed.data.qcSamples)) {
+      for (const item of parsed.data.qcSamples) await tx.objectStore('qcSamples').put(item);
+    }
+    if (Array.isArray(parsed.data.qcBatches)) {
+      for (const item of parsed.data.qcBatches) await tx.objectStore('qcBatches').put(item);
+    }
+    if (Array.isArray(parsed.data.qcControlChartConfigs)) {
+      for (const item of parsed.data.qcControlChartConfigs) await tx.objectStore('qcControlChartConfigs').put(item);
+    }
+    if (Array.isArray(parsed.data.qcProficiencyTests)) {
+      for (const item of parsed.data.qcProficiencyTests) await tx.objectStore('qcProficiencyTests').put(item);
+    }
+    const v9Stores = [
+      'qmsAudits',
+      'qmsRisks',
+      'qmsReviews',
+      'controlledDocuments',
+      'deviations',
+      'operationalLogsheets',
+      'samplingSchedules',
+      'orgSites',
+      'directoryUsers',
+      'customRoles',
+      'formTemplates',
+      'workflowTemplates',
+      'dashboardLayouts',
+    ] as const;
+    for (const storeName of v9Stores) {
+      if (Array.isArray(parsed.data[storeName])) {
+        for (const item of parsed.data[storeName]) await tx.objectStore(storeName).put(item);
+      }
     }
     if (Array.isArray(parsed.data.profile) && parsed.data.profile.length > 0) {
       for (const item of parsed.data.profile) await tx.objectStore('profile').put(item);

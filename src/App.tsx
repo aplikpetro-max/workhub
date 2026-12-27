@@ -23,6 +23,25 @@ import { MeetingsView } from './components/meetings/MeetingsView';
 import { SettingsView } from './components/settings/SettingsView';
 import { ModuleFoundationView } from './components/foundation/ModuleFoundationView';
 import { ModuleConfigurationView } from './components/admin/ModuleConfigurationView';
+import { TestRequestsView } from './components/testRequests/TestRequestsView';
+import { AnalyticalResultsView } from './components/analyticalResults/AnalyticalResultsView';
+import { CoaView } from './components/coa/CoaView';
+import { PublicCoaVerificationView } from './components/coa/PublicCoaVerificationView';
+import { QcManagementView } from './components/qc/QcManagementView';
+import { EquipmentInstrumentsView } from './components/resources/EquipmentInstrumentsView';
+import { CalibrationManagementView } from './components/resources/CalibrationManagementView';
+import { ChemicalReagentsView } from './components/resources/ChemicalReagentsView';
+import { QualityManagementView } from './components/quality/QualityManagementView';
+import { DocumentControlView } from './components/quality/DocumentControlView';
+import { DeviationCapaView } from './components/quality/DeviationCapaView';
+import { AuditTrailView } from './components/quality/AuditTrailView';
+import { OperationalMonitoringView } from './components/operations/OperationalMonitoringView';
+import { SamplingScheduleView } from './components/operations/SamplingScheduleView';
+import { OrganizationSitesView } from './components/admin/OrganizationSitesView';
+import { UserManagementView } from './components/admin/UserManagementView';
+import { FormBuilderView } from './components/admin/FormBuilderView';
+import { WorkflowBuilderView } from './components/admin/WorkflowBuilderView';
+import { DashboardBuilderView } from './components/admin/DashboardBuilderView';
 
 const MainLayout: React.FC = () => {
   const { currentModule, sidebarCollapsed, isLoading } = useApp();
@@ -53,25 +72,43 @@ const MainLayout: React.FC = () => {
         return <SettingsView />;
       case 'module-configuration':
         return <ModuleConfigurationView />;
-      case 'analytics-reports':
       case 'test-requests':
+        return <TestRequestsView />;
       case 'analytical-results':
-      case 'qc-management':
+        return <AnalyticalResultsView />;
       case 'certificate-of-analysis':
+        return <CoaView />;
+      case 'qc-management':
+        return <QcManagementView />;
       case 'equipment-instruments':
+        return <EquipmentInstrumentsView />;
       case 'calibration-management':
+        return <CalibrationManagementView />;
       case 'chemical-reagents':
+        return <ChemicalReagentsView />;
       case 'quality-management':
+        return <QualityManagementView />;
       case 'document-control':
+        return <DocumentControlView />;
       case 'deviation-capa':
+        return <DeviationCapaView />;
       case 'audit-trail':
+        return <AuditTrailView />;
       case 'operational-monitoring':
+        return <OperationalMonitoringView />;
       case 'sampling-schedule':
+        return <SamplingScheduleView />;
       case 'organization-sites':
+        return <OrganizationSitesView />;
       case 'user-management':
+        return <UserManagementView />;
       case 'form-builder':
+        return <FormBuilderView />;
       case 'workflow-builder':
+        return <WorkflowBuilderView />;
       case 'dashboard-builder':
+        return <DashboardBuilderView />;
+      case 'analytics-reports':
         return <ModuleFoundationView route={currentModule} />;
       default:
         return <DashboardView />;
@@ -122,6 +159,29 @@ const MainLayout: React.FC = () => {
 };
 
 export default function App() {
+  const [verifyCoaToken, setVerifyCoaToken] = React.useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('verify_coa');
+    return token !== null ? token.trim() : null;
+  });
+
+  if (verifyCoaToken !== null) {
+    return (
+      <PublicCoaVerificationView
+        token={verifyCoaToken}
+        onExit={() => {
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('verify_coa');
+            window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+          }
+          setVerifyCoaToken(null);
+        }}
+      />
+    );
+  }
+
   return (
     <AppProvider>
       <MainLayout />
