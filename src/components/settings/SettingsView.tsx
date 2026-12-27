@@ -41,6 +41,7 @@ export const SettingsView: React.FC = () => {
 
   const [profileSavedToast, setProfileSavedToast] = useState(false);
   const [backupToast, setBackupToast] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -89,10 +90,11 @@ export const SettingsView: React.FC = () => {
       const content = evt.target?.result as string;
       const res = await importDatabaseBackup(content);
       if (res.success) {
+        setBackupError(null);
         setBackupToast('Database berhasil dipulihkan dari file backup!');
         window.location.reload();
       } else {
-        alert(res.message);
+        setBackupError(res.message || 'File backup tidak valid.');
       }
     };
     reader.readAsText(file);
@@ -101,21 +103,28 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Page Title */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-          {language === 'id' ? 'Pengaturan Pengguna & Manajemen Data' : 'Settings & Data Management'}
+      <div className="border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
+        <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+          Settings & Backup
         </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+        <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
           {language === 'id'
-            ? 'Kelola profil spesialis lapangan, tema tampilan, dan backup/restore database IndexedDB.'
-            : 'Manage specialist profile, display theme, and local database backup/restore.'}
+            ? 'Kelola profil pengguna, tema antarmuka, bahasa, serta backup/restore database lokal.'
+            : 'Manage user profile, appearance theme, language, and local database backup/restore.'}
         </p>
       </div>
 
       {backupToast && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/20 dark:bg-emerald-950/20 p-3.5 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+        <div className="rounded-xl border border-[#16A085]/30 bg-[#16A085]/10 p-3.5 text-xs text-[#16A085] flex items-center gap-2">
           <Check className="h-4 w-4" />
           <span>{backupToast}</span>
+        </div>
+      )}
+
+      {backupError && (
+        <div className="rounded-xl border border-[#E05252]/30 bg-[#E05252]/10 p-3.5 text-xs text-[#E05252] flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4" />
+          <span>{backupError}</span>
         </div>
       )}
 
@@ -338,6 +347,50 @@ export const SettingsView: React.FC = () => {
             <RefreshCw className="h-4 w-4 text-amber-500" />
             <span>Muat Ulang Demo Data</span>
           </button>
+        </div>
+      </div>
+
+      {/* System Info & Planned Enterprise Modules */}
+      <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-6 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <Shield className="h-5 w-5 text-[#12B8A6]" />
+          <div>
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              {language === 'id' ? 'Informasi Sistem & Roadmap Enterprise' : 'System Information & Enterprise Roadmap'}
+            </h2>
+            <p className="text-xs text-[#718096]">
+              WorkHub — Manage Work. Monitor Progress. Improve Performance.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA] dark:bg-slate-900/50 p-3.5">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="font-semibold text-[#172033] dark:text-white">Audit Trail</span>
+              <span className="rounded border border-[#3986D8]/25 bg-[#3986D8]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#3986D8]">
+                Planned
+              </span>
+            </div>
+            <p className="text-[11px] text-[#718096] leading-relaxed">
+              {language === 'id'
+                ? 'Pencatatan riwayat perubahan terverifikasi server akan aktif setelah migrasi ke database cloud terpusat.'
+                : 'Immutable server-verified change logs will be enabled when migrated to a centralized cloud database.'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA] dark:bg-slate-900/50 p-3.5">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="font-semibold text-[#172033] dark:text-white">User Management (RBAC)</span>
+              <span className="rounded border border-[#3986D8]/25 bg-[#3986D8]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#3986D8]">
+                Planned
+              </span>
+            </div>
+            <p className="text-[11px] text-[#718096] leading-relaxed">
+              {language === 'id'
+                ? 'Manajemen akun multi-pengguna & hak akses berbasis peran memerlukan layanan autentikasi backend.'
+                : 'Multi-user accounts and role-based access control require backend authentication and authorization.'}
+            </p>
+          </div>
         </div>
       </div>
 

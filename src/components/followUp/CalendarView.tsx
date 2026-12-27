@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { FollowUpRecord, Language } from '../../types';
+import {
+  getEffectiveFollowUpStatus,
+  getFollowUpStatusLabel,
+  getTodayDateStr,
+  isFollowUpOverdue,
+} from '../../utils/operations';
 
 interface CalendarViewProps {
   followUps: FollowUpRecord[];
@@ -64,7 +70,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     calendarDays.push(d);
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayDateStr();
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
@@ -156,8 +162,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {/* Task Items Pill List */}
               <div className="space-y-1 overflow-y-auto max-h-20 mt-1">
                 {dayActions.map((fu) => {
-                  const isOverdue = fu.status === 'Overdue';
-                  const isDone = fu.status === 'Completed';
+                  const effectiveStatus = getEffectiveFollowUpStatus(fu, todayStr);
+                  const isOverdue = isFollowUpOverdue(fu, todayStr);
+                  const isDone = effectiveStatus === 'Completed';
+                  const isCancelled = effectiveStatus === 'Cancelled';
 
                   return (
                     <div
@@ -166,11 +174,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       className={`truncate rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
                         isDone
                           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : isCancelled
+                          ? 'bg-slate-100 text-slate-500 line-through dark:bg-slate-800 dark:text-slate-400'
                           : isOverdue
                           ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-bold'
                           : 'bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
                       }`}
-                      title={`${fu.title} (PIC: ${fu.pic}) - ${fu.status}`}
+                      title={`${fu.title} (PIC: ${fu.pic}) - ${getFollowUpStatusLabel(effectiveStatus, language)}`}
                     >
                       {fu.title}
                     </div>

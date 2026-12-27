@@ -16,8 +16,16 @@ import {
   SampleReceivingRecord,
 } from '../types';
 import * as dbService from '../services/db';
+import {
+  isFollowUpOverdue,
+  isEquipmentMaintenanceDue,
+  getPendingLabApprovals,
+  getTodayDateStr,
+} from '../utils/operations';
+import { isRecordExpired } from '../components/inventory/inventoryHelpers';
 
 export type NavModule =
+  // Existing production routes (preserved verbatim)
   | 'dashboard'
   | 'daily-log'
   | 'follow-up'
@@ -28,7 +36,28 @@ export type NavModule =
   | 'equipment'
   | 'hse'
   | 'meetings'
-  | 'settings';
+  | 'settings'
+  // New platform foundation routes
+  | 'analytics-reports'
+  | 'test-requests'
+  | 'analytical-results'
+  | 'qc-management'
+  | 'certificate-of-analysis'
+  | 'equipment-instruments'
+  | 'calibration-management'
+  | 'chemical-reagents'
+  | 'quality-management'
+  | 'document-control'
+  | 'deviation-capa'
+  | 'audit-trail'
+  | 'operational-monitoring'
+  | 'sampling-schedule'
+  | 'organization-sites'
+  | 'user-management'
+  | 'module-configuration'
+  | 'form-builder'
+  | 'workflow-builder'
+  | 'dashboard-builder';
 
 export interface NotificationItem {
   id: string;
@@ -50,6 +79,8 @@ interface AppContextType {
   setCurrentModule: (m: NavModule) => void;
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (c: boolean) => void;
+  mobileSidebarOpen: boolean;
+  setMobileSidebarOpen: (open: boolean) => void;
 
   // Global modals
   isQuickAddOpen: boolean;
@@ -133,7 +164,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('workhub_theme');
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   });
 
   const [language, setLanguageState] = useState<Language>(() => {
@@ -143,6 +174,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [currentModule, setCurrentModule] = useState<NavModule>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
 
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickAddInitialType, setQuickAddInitialType] = useState<
@@ -211,18 +243,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     (
       fuList: FollowUpRecord[],
       labList: LabMonitoringRecord[],
-      eqList: EquipmentRecord[]
+      eqList: EquipmentRecord[],
+      pointList: SamplingPointGroup[],
+      invList: MaterialInventoryRecord[]
     ) => {
       const items: NotificationItem[] = [];
+      const todayStr = getTodayDateStr();
 
-      // 1. Overdue follow-ups
-      const overdueList = fuList.filter((f) => f.status === 'Overdue');
+      // 1. Overdue follow-ups (automatically calculated; Completed/Cancelled excluded)
+      const overdueList = fuList.filter((f) => isFollowUpOverdue(f, todayStr));
       overdueList.forEach((f) => {
         items.push({
           id: `notif-overdue-${f.id}`,
           type: 'critical',
-          title: language === 'id' ? 'Tindak Lanjut Terlambat' : 'Overdue Action Item',
-          message: `${f.title} (${f.pic}) - ${language === 'id' ? 'Batas Waktu' : 'Due'}: ${f.dueDate}`,
+          title: language === 'id' ? 'Action Item Terlambat' : 'Overdue Action Item',
+          message: `${f.title} (${f.pic}) - ${language === 'id' ? 'Jatuh Tempo' : 'Due'}: ${f.dueDate}`,
           targetModule: 'follow-up',
           timestamp: f.updatedAt || f.createdAt,
           read: false,
@@ -230,14 +265,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
 
       // 2. Critical Follow-ups
-      const criticalFu = fuList.filter((f) => f.priority === 'Critical' && f.status !== 'Completed');
+      const criticalFu = fuList.filter(
+        (f) => f.priority === 'Critical' && f.status !== 'Completed' && f.status !== 'Cancelled'
+      );
       criticalFu.forEach((f) => {
         if (!items.some((i) => i.id === `notif-overdue-${f.id}`)) {
           items.push({
             id: `notif-crit-fu-${f.id}`,
             type: 'warning',
-            title: language === 'id' ? 'Tindak Lanjut Prioritas Kritis' : 'Critical Priority Follow-Up',
-            message: `${f.title} (${f.department}) - Progres ${f.progressPercentage}%`,
+            title: language === 'id' ? 'Tindak Lanjut Kritis' : 'Critical Action Item',
+            message: `${f.title} (${f.department}) - ${f.progressPercentage}%`,
             targetModule: 'follow-up',
             timestamp: f.createdAt,
             read: false,
@@ -245,28 +282,80 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
       });
 
-      // 3. Out of spec lab results
+      // 3. Pending Lab Report Approvals
+      getPendingLabApprovals(pointList).forEach((sp) => {
+        const wf = sp.approvals?.workflowStatus;
+        items.push({
+          id: `notif-approval-${sp.id}`,
+          type: 'info',
+          title:
+            wf === 'Pending Review'
+              ? language === 'id'
+                ? 'Menunggu Review Laporan Lab'
+                : 'Lab Report Pending Review'
+              : language === 'id'
+              ? 'Menunggu Approval Laporan Lab'
+              : 'Lab Report Pending Approval',
+          message: `${sp.sampleId || sp.id} · ${sp.samplingPoint}`,
+          targetModule: 'lab-monitoring',
+          timestamp: sp.updatedAt || sp.createdAt,
+          read: false,
+        });
+      });
+
+      // 4. Out of spec lab results
       const outOfSpec = labList.filter((l) => l.status === 'Out of Spec');
       outOfSpec.forEach((l) => {
         items.push({
           id: `notif-lab-${l.id}`,
           type: 'warning',
-          title: language === 'id' ? 'Hasil Lab Di Luar Spesifikasi' : 'Lab Result Out-of-Spec',
-          message: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit} (Maks: ${l.maxSpec})`,
+          title: language === 'id' ? 'Hasil Lab Out of Spec' : 'Lab Result Out of Spec',
+          message: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}${
+            l.maxSpec !== undefined ? ` (Maks: ${l.maxSpec})` : ''
+          }`,
           targetModule: 'lab-monitoring',
           timestamp: l.createdAt,
           read: false,
         });
       });
 
-      // 4. Equipment under observation / high vibration
-      const critEq = eqList.filter((e) => e.status === 'Under Observation' || e.status === 'Awaiting Spares');
+      // 5. Expired Chemical Materials
+      invList
+        .filter((m) => isRecordExpired(m))
+        .slice(0, 10)
+        .forEach((m) => {
+          items.push({
+            id: `notif-mat-${m.id}`,
+            type: 'critical',
+            title: language === 'id' ? 'Material Kedaluwarsa' : 'Expired Material',
+            message: `${m.material} (#${m.docNo})${m.expiryDate ? ` · Exp: ${m.expiryDate}` : ''}`,
+            targetModule: 'material-inventory',
+            timestamp: m.updatedAt || m.createdAt,
+            read: false,
+          });
+        });
+
+      // 6. Equipment maintenance due / under observation
+      const critEq = eqList.filter(
+        (e) =>
+          e.status === 'Under Observation' ||
+          e.status === 'Awaiting Spares' ||
+          isEquipmentMaintenanceDue(e, todayStr)
+      );
       critEq.forEach((e) => {
         items.push({
           id: `notif-eq-${e.id}`,
           type: 'warning',
-          title: language === 'id' ? 'Peralatan Dalam Pemantauan Khusus' : 'Equipment Under Observation',
-          message: `${e.tagNumber} - ${e.name} (${e.status})`,
+          title: isEquipmentMaintenanceDue(e, todayStr)
+            ? language === 'id'
+              ? 'Jadwal Perawatan / Kalibrasi Jatuh Tempo'
+              : 'Maintenance / Calibration Due'
+            : language === 'id'
+            ? 'Peralatan Dalam Pemantauan'
+            : 'Equipment Under Attention',
+          message: `${e.tagNumber} - ${e.name}${
+            e.nextMaintenanceDate ? ` (${e.nextMaintenanceDate})` : ` (${e.status})`
+          }`,
           targetModule: 'equipment',
           timestamp: e.updatedAt || e.createdAt,
           read: false,
@@ -326,7 +415,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setSampleReceivings(srList);
       setUserProfile(prof);
 
-      computeNotifications(fuList, labList, eqList);
+      computeNotifications(fuList, labList, eqList, pointList, invList);
     } catch (err) {
       console.error('[WorkHub 360] Error loading database data:', err);
     } finally {
@@ -514,6 +603,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setCurrentModule,
         sidebarCollapsed,
         setSidebarCollapsed,
+        mobileSidebarOpen,
+        setMobileSidebarOpen,
         isQuickAddOpen,
         openQuickAdd,
         closeQuickAdd,

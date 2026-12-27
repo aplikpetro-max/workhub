@@ -88,12 +88,12 @@ export const MeetingsView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {language === 'id' ? 'Rapat Operasi & Catatan Keputusan (MoM)' : 'Operations Meetings & Decisions (MoM)'}
+          <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+            {language === 'id' ? 'Meetings & MoM' : 'Meetings & MoM'}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
               ? 'Dokumentasi rapat koordinasi harian, toolbox safety briefing, dan tindak lanjut keputusan manajerial.'
               : 'Minutes of Meeting (MoM), daily operations calls, toolbox safety briefings, and management decisions.'}
@@ -103,9 +103,9 @@ export const MeetingsView: React.FC = () => {
         <button
           type="button"
           onClick={openAdd}
-          className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
+          className="flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           <span>{language === 'id' ? 'Catat Rapat Baru' : 'Log New Meeting'}</span>
         </button>
       </div>

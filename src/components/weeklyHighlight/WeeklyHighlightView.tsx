@@ -379,12 +379,12 @@ p, li { font-size: 11pt; }
 
       {/* Top Header & Section Switcher */}
       <div className="no-print space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {appLanguage === 'id' ? 'Generator Sorotan & Laporan Mingguan' : 'Weekly Highlight & Report Generator'}
+            <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+              {appLanguage === 'id' ? 'Weekly Highlight' : 'Weekly Highlight'}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
               {appLanguage === 'id'
                 ? 'Mesin kompilasi otomatis laporan mingguan dan rangkuman handover shift/kru.'
                 : 'Automated weekly report compiler and operational shift handover summary.'}

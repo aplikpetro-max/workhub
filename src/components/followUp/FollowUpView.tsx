@@ -27,6 +27,11 @@ import {
 import { KanbanBoard } from './KanbanBoard';
 import { CalendarView } from './CalendarView';
 import { FollowUpModal } from './FollowUpModal';
+import {
+  getEffectiveFollowUpStatus,
+  getFollowUpStatusLabel,
+  isFollowUpOverdue,
+} from '../../utils/operations';
 
 export const FollowUpView: React.FC = () => {
   const {
@@ -50,6 +55,7 @@ export const FollowUpView: React.FC = () => {
   const [selectedPriority, setSelectedPriority] = useState<string>('ALL');
   const [selectedPic, setSelectedPic] = useState<string>('ALL');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
   // Date Filters
   type DateFilterMode = 'all' | 'specific' | 'range';
@@ -149,7 +155,9 @@ export const FollowUpView: React.FC = () => {
           f.id.toLowerCase().includes(q);
         if (!matches) return false;
       }
-      if (selectedStatus !== 'ALL' && f.status !== selectedStatus) return false;
+      const effStatus = getEffectiveFollowUpStatus(f);
+      if (overdueOnly && !isFollowUpOverdue(f)) return false;
+      if (selectedStatus !== 'ALL' && effStatus !== selectedStatus) return false;
       if (selectedPriority !== 'ALL' && f.priority !== selectedPriority) return false;
       if (selectedPic !== 'ALL' && f.pic !== selectedPic) return false;
       if (selectedDept !== 'ALL' && f.department !== selectedDept) return false;
@@ -174,6 +182,7 @@ export const FollowUpView: React.FC = () => {
     selectedPriority,
     selectedPic,
     selectedDept,
+    overdueOnly,
     dateFilterMode,
     dateFilterBasis,
     selectedDates,
@@ -181,7 +190,7 @@ export const FollowUpView: React.FC = () => {
     rangeEnd,
   ]);
 
-  const overdueItems = followUps.filter((f) => f.status === 'Overdue');
+  const overdueItems = followUps.filter((f) => isFollowUpOverdue(f));
 
   // Detect Daily Work Log activities (In Progress, High/Critical priority, or containing findings) not yet tracked as Action Items
   const unlinkedActivities = useMemo(() => {
@@ -263,12 +272,12 @@ export const FollowUpView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {language === 'id' ? 'Pelacak Tindak Lanjut & Action Items' : 'Follow-up & Action Tracker'}
+          <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+            {language === 'id' ? 'Action Tracker' : 'Action Tracker'}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
               ? `Manajemen aksi perbaikan operasional, due date, progres, dan timeline PIC.`
               : `Manage corrective actions, due dates, task progress, and PIC accountability.`}
@@ -335,32 +344,34 @@ export const FollowUpView: React.FC = () => {
               setEditingFollowUp(null);
               setIsModalOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
+            className="flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             <span>{language === 'id' ? 'Buat Tindak Lanjut' : 'New Action'}</span>
           </button>
         </div>
       </div>
 
-      {/* Empty State / Workflow Testing Guide Banner */}
+      {/* Empty State Banner */}
       {followUps.length === 0 && (
-        <div className="rounded-2xl border border-teal-500/30 bg-gradient-to-br from-teal-500/10 via-cyan-500/5 to-slate-900/60 p-5 shadow-sm">
+        <div className="rounded-xl border border-[#12B8A6]/30 bg-[#12B8A6]/[0.05] dark:bg-[#12B8A6]/[0.08] p-5">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-teal-400" />
-                <span>Action Tracker Kosong — Tersinkronisasi dengan Daily Work Log & Weekly Highlight</span>
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-[#172033] dark:text-white flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#12B8A6]" />
+                <span>Action Tracker Ready — Linked with Daily Work Log & Weekly Highlight</span>
               </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-                Seluruh tindak lanjut operasional saat ini kosong. Anda dapat menambahkan item tindak lanjut baru secara manual atau menghasilkannya secara langsung dari temuan di <strong>Log Kerja Harian (Daily Work Log)</strong>. Tindak lanjut yang Anda buat akan langsung disinkronkan ke <strong>Weekly Highlight</strong>!
+              <p className="text-xs text-[#718096] dark:text-slate-300 max-w-2xl leading-relaxed">
+                {language === 'id'
+                  ? 'Tambahkan action item baru secara manual atau buat langsung dari temuan di Daily Work Log. Item yang melewati jatuh tempo otomatis terdeteksi sebagai Overdue.'
+                  : 'Create action items manually or directly from Daily Work Log findings. Items past their due date are automatically flagged as Overdue unless completed or cancelled.'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setCurrentModule('daily-log')}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-900/50 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3.5 py-2 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 transition-colors"
               >
                 Buka Daily Work Log
               </button>
@@ -483,12 +494,12 @@ export const FollowUpView: React.FC = () => {
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
             >
               <option value="ALL">{language === 'id' ? '-- Semua Status --' : '-- All Statuses --'}</option>
-              <option value="Open">Open</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Pending">Pending</option>
-              <option value="Overdue">Overdue</option>
-              <option value="Completed">Completed</option>
-              <option value="Cancelled">Cancelled</option>
+              <option value="Open">{getFollowUpStatusLabel('Open', language)}</option>
+              <option value="In Progress">{getFollowUpStatusLabel('In Progress', language)}</option>
+              <option value="Pending">{getFollowUpStatusLabel('Pending', language)}</option>
+              <option value="Overdue">{getFollowUpStatusLabel('Overdue', language)}</option>
+              <option value="Completed">{getFollowUpStatusLabel('Completed', language)}</option>
+              <option value="Cancelled">{getFollowUpStatusLabel('Cancelled', language)}</option>
             </select>
           </div>
 
@@ -605,6 +616,18 @@ export const FollowUpView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setOverdueOnly((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition-colors ${
+                  overdueOnly
+                    ? 'border-[#E05252] bg-[#E05252]/10 text-[#E05252]'
+                    : 'border-[#E5EAF0] dark:border-slate-700 text-[#718096] hover:text-[#E05252]'
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3" />
+                <span>Overdue Only ({overdueItems.length})</span>
+              </button>
               <span className="text-slate-500 dark:text-slate-400">
                 {language === 'id'
                   ? `Menampilkan ${filteredFollowUps.length} dari ${followUps.length} item`
@@ -831,7 +854,13 @@ export const FollowUpView: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4 font-mono text-[11px] whitespace-nowrap">
-                        <span className={fu.status === 'Overdue' ? 'text-rose-500 font-bold' : 'text-slate-600 dark:text-slate-300'}>
+                        <span
+                          className={
+                            isFollowUpOverdue(fu)
+                              ? 'text-[#E05252] font-bold'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }
+                        >
                           {fu.dueDate}
                         </span>
                       </td>
@@ -840,7 +869,7 @@ export const FollowUpView: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <div className="h-1.5 w-16 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                             <div
-                              className="h-full bg-teal-500 rounded-full"
+                              className="h-full bg-[#12B8A6] rounded-full"
                               style={{ width: `${fu.progressPercentage}%` }}
                             />
                           </div>
@@ -851,19 +880,26 @@ export const FollowUpView: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap font-medium text-[11px]">
-                        <span
-                          className={
-                            fu.status === 'Completed'
-                              ? 'text-emerald-500'
-                              : fu.status === 'Overdue'
-                              ? 'text-rose-500 font-bold'
-                              : fu.status === 'In Progress'
-                              ? 'text-teal-500'
-                              : 'text-slate-400'
-                          }
-                        >
-                          {fu.status}
-                        </span>
+                        {(() => {
+                          const eff = getEffectiveFollowUpStatus(fu);
+                          return (
+                            <span
+                              className={`inline-block rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                                eff === 'Completed'
+                                  ? 'bg-[#16A085]/10 text-[#16A085] border-[#16A085]/25'
+                                  : eff === 'Overdue'
+                                  ? 'bg-[#E05252]/10 text-[#E05252] border-[#E05252]/25'
+                                  : eff === 'In Progress'
+                                  ? 'bg-[#3986D8]/10 text-[#3986D8] border-[#3986D8]/25'
+                                  : eff === 'Pending'
+                                  ? 'bg-[#E5A52B]/15 text-[#9f6812] dark:text-amber-300 border-[#E5A52B]/30'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-[#718096] border-[#E5EAF0] dark:border-slate-700'
+                              }`}
+                            >
+                              {getFollowUpStatusLabel(eff, language)}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       <td

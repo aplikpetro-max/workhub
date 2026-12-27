@@ -13,6 +13,7 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getEffectiveFollowUpStatus } from '../../utils/operations';
 
 export const GlobalSearchModal: React.FC = () => {
   const {
@@ -93,7 +94,7 @@ export const GlobalSearchModal: React.FC = () => {
         results.push({
           id: f.id,
           title: f.title,
-          subtitle: `PIC: ${f.pic} (${f.department}) · Status: ${f.status} (${f.progressPercentage}%)`,
+          subtitle: `PIC: ${f.pic} (${f.department}) · Status: ${getEffectiveFollowUpStatus(f)} (${f.progressPercentage}%)`,
           module: 'follow-up',
           category: 'Follow-Up',
           date: f.dueDate,

@@ -17,11 +17,10 @@ interface ActivityChartProps {
 }
 
 export const ActivityChart: React.FC<ActivityChartProps> = ({ activities, language }) => {
-  // Aggregate activities by category
   const categoryCounts: Record<string, { completed: number; ongoing: number; total: number }> = {};
 
   activities.forEach((act) => {
-    const cat = act.category;
+    const cat = act.category || 'Other';
     if (!categoryCounts[cat]) {
       categoryCounts[cat] = { completed: 0, ongoing: 0, total: 0 };
     }
@@ -35,7 +34,7 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ activities, langua
 
   const chartData = Object.keys(categoryCounts)
     .map((cat) => ({
-      category: cat.length > 18 ? `${cat.substring(0, 16)}…` : cat,
+      category: cat.length > 16 ? `${cat.substring(0, 14)}…` : cat,
       fullCategory: cat,
       completed: categoryCounts[cat].completed,
       ongoing: categoryCounts[cat].ongoing,
@@ -46,57 +45,68 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ activities, langua
 
   if (chartData.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center text-xs text-slate-400">
-        {language === 'id' ? 'Belum ada data aktivitas untuk rentang tanggal ini.' : 'No activity data for this date range.'}
+      <div className="flex h-60 items-center justify-center text-xs text-[#718096] dark:text-slate-400">
+        {language === 'id'
+          ? 'Belum ada data aktivitas untuk rentang tanggal ini.'
+          : 'No activity data for this date range.'}
       </div>
     );
   }
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 25 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.2} vertical={false} />
+        <BarChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 20 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#94A3B8" opacity={0.18} vertical={false} />
           <XAxis
             dataKey="category"
-            stroke="#94a3b8"
+            stroke="#718096"
             fontSize={11}
             tickLine={false}
+            axisLine={{ stroke: '#E5EAF0' }}
             interval={0}
             angle={-15}
             textAnchor="end"
           />
           <YAxis
-            stroke="#94a3b8"
+            stroke="#718096"
             fontSize={11}
             tickLine={false}
+            axisLine={false}
             allowDecimals={false}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: '#0f172a',
-              borderColor: '#334155',
+              backgroundColor: '#10172A',
+              borderColor: '#172238',
               borderRadius: '8px',
-              fontSize: '11px',
-              color: '#f8fafc',
+              fontSize: '12px',
+              color: '#F8FAFC',
             }}
+            labelFormatter={(_, payload) =>
+              payload?.[0]?.payload?.fullCategory || ''
+            }
           />
           <Legend
             verticalAlign="top"
             align="right"
-            wrapperStyle={{ fontSize: '11px', paddingBottom: '10px' }}
+            iconType="circle"
+            iconSize={8}
+            wrapperStyle={{ fontSize: '11px', paddingBottom: '8px' }}
           />
           <Bar
             dataKey="completed"
-            name={language === 'id' ? 'Selesai (Completed)' : 'Completed'}
-            fill="#0d9488"
+            name={language === 'id' ? 'Completed' : 'Completed'}
+            fill="#12B8A6"
             radius={[4, 4, 0, 0]}
+            maxBarSize={32}
           />
           <Bar
             dataKey="ongoing"
-            name={language === 'id' ? 'Berjalan (In Progress)' : 'In Progress'}
-            fill="#3b82f6"
+            name={language === 'id' ? 'In Progress' : 'In Progress'}
+            fill="#3986D8"
             radius={[4, 4, 0, 0]}
+            maxBarSize={32}
           />
         </BarChart>
       </ResponsiveContainer>

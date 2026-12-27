@@ -24,6 +24,7 @@ import {
   FollowUpStatus,
   LabMonitoringCategory,
 } from '../../types';
+import { formatLocalDateStr, getTodayDateStr } from '../../utils/operations';
 
 export const QuickAddModal: React.FC = () => {
   const {
@@ -55,7 +56,7 @@ export const QuickAddModal: React.FC = () => {
     }
   }, [isQuickAddOpen, quickAddInitialType]);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayDateStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
 
   // Form states
@@ -85,7 +86,7 @@ export const QuickAddModal: React.FC = () => {
   const [fuDueDate, setFuDueDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
-    return d.toISOString().split('T')[0];
+    return formatLocalDateStr(d);
   });
   const [fuStatus, setFuStatus] = useState<FollowUpStatus>('Open');
 

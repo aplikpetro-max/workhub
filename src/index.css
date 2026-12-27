@@ -5,10 +5,36 @@
 @layer base {
   :root {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --wh-navy: #10172A;
+    --wh-navy-secondary: #172238;
+    --wh-teal: #12B8A6;
+    --wh-teal-accent: #21C7B7;
+    --wh-bg: #F5F7FA;
+    --wh-card: #FFFFFF;
+    --wh-text: #172033;
+    --wh-text-secondary: #718096;
+    --wh-border: #E5EAF0;
+    --wh-success: #16A085;
+    --wh-warning: #E5A52B;
+    --wh-danger: #E05252;
+    --wh-info: #3986D8;
+  }
+
+  .dark {
+    --wh-bg: #0B1120;
+    --wh-card: #11192C;
+    --wh-text: #F1F5F9;
+    --wh-text-secondary: #94A3B8;
+    --wh-border: #1E293B;
   }
 
   code, kbd, samp, pre, .font-mono {
     font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 

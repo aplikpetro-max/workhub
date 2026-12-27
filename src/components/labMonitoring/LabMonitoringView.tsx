@@ -88,19 +88,19 @@ export const LabMonitoringView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Page Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
               {language === 'id'
                 ? 'Lab & Monitoring'
-                : 'Laboratory & Production Monitoring'}
+                : 'Lab & Monitoring'}
             </h1>
-            <span className="rounded-md bg-teal-500/10 border border-teal-500/20 px-2 py-0.5 text-[11px] font-mono text-teal-600 dark:text-teal-400 font-semibold">
+            <span className="rounded-md bg-[#12B8A6]/10 border border-[#12B8A6]/25 px-2 py-0.5 text-[11px] font-mono text-[#0d8b7d] dark:text-teal-400 font-semibold">
               {labTemplates.length} Template · {samplingPoints.length} Rekaman
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
               ? 'Input deskripsi sampel & hasil analisis terintegrasi, arsip Daily Routine & Additional Job, trending multi-parameter, serta Laboratory Analysis Report PDF.'
               : 'Integrated sample description & lab analysis workflow, Daily Routine & Additional Job archives, multi-parameter trending, and PDF reporting.'}
@@ -127,9 +127,9 @@ export const LabMonitoringView: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAiScanOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:from-teal-500 hover:to-cyan-500 shadow-md shadow-teal-500/20 transition-all"
+            className="flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
           >
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <Sparkles className="h-3.5 w-3.5" />
             <Camera className="h-3.5 w-3.5" />
             <span>{language === 'id' ? 'Upload Foto Logsheet (AI)' : 'Upload Logsheet (AI)'}</span>
           </button>

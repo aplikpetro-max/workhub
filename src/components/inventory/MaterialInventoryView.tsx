@@ -202,21 +202,21 @@ export const MaterialInventoryView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header matching reference design */}
-      <div className="no-print flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="no-print flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white shadow-sm">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white shadow-xs">
             <FlaskConical className="h-6 w-6" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
                 Laboratory Material Inventory
               </h1>
               <span className="rounded-md bg-orange-100 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">
                 FPU - ORF LOG
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
               Receiving, Dispatch, Chemical Storage &amp; Sample Transfer Manifest
             </p>
           </div>

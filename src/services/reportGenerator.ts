@@ -9,6 +9,7 @@ import {
   ReportFormat,
   Language,
 } from '../types';
+import { getTodayDateStr, isFollowUpClosed, isFollowUpOverdue } from '../utils/operations';
 
 export interface ReportGenerationInput {
   startDate: string;
@@ -72,11 +73,11 @@ export function generateReport(input: ReportGenerationInput): WeeklyReportRecord
   const scheduledActivities = periodActivities.filter((a) => a.status === 'Scheduled');
 
   const completedFollowUps = activeFollowUps.filter((f) => f.status === 'Completed');
-  const openFollowUps = activeFollowUps.filter(
-    (f) => f.status === 'Open' || f.status === 'In Progress' || f.status === 'Pending'
+  const openFollowUps = activeFollowUps.filter((f) => !isFollowUpClosed(f.status));
+  const overdueFollowUps = activeFollowUps.filter((f) => isFollowUpOverdue(f));
+  const criticalActions = activeFollowUps.filter(
+    (f) => f.priority === 'Critical' && !isFollowUpClosed(f.status)
   );
-  const overdueFollowUps = activeFollowUps.filter((f) => f.status === 'Overdue');
-  const criticalActions = activeFollowUps.filter((f) => f.priority === 'Critical');
 
   // Lab stats
   const outOfSpecLab = periodLab.filter((l) => l.status === 'Out of Spec');
@@ -117,7 +118,7 @@ export function generateReport(input: ReportGenerationInput): WeeklyReportRecord
       );
     } else {
       summaryPoints.push(
-        `Aspek HSE tidak mencatat insiden selama periode ini (Zero LTI).`
+        `Tidak ada observasi HSE yang tercatat selama periode ini.`
       );
     }
     if (outOfSpecLab.length > 0) {
@@ -149,7 +150,7 @@ export function generateReport(input: ReportGenerationInput): WeeklyReportRecord
       );
     } else {
       summaryPoints.push(
-        `HSE performance remained incident-free with zero lost time injuries recorded.`
+        `No HSE observations were recorded during this reporting period.`
       );
     }
     if (outOfSpecLab.length > 0) {
@@ -312,7 +313,7 @@ export function generateReport(input: ReportGenerationInput): WeeklyReportRecord
     });
   }
   if (openFollowUps.length > 0) {
-    openFollowUps
+    [...openFollowUps]
       .sort((a, b) => (a.priority === 'Critical' ? -1 : 1))
       .slice(0, 4)
       .forEach((fu) => {
@@ -454,13 +455,13 @@ ${
     // presentation format
     rawMarkdownContent = `# ${title}
 ## ${isId ? 'Sorotan Utama Rapat Operasi' : 'Operational Meeting Presentation Deck'}
-**${isId ? 'Disusun oleh' : 'Compiled by'}:** ${author} | **${isId ? 'Tanggal' : 'Date'}:** ${new Date().toISOString().split('T')[0]}
+**${isId ? 'Disusun oleh' : 'Compiled by'}:** ${author} | **${isId ? 'Tanggal' : 'Date'}:** ${getTodayDateStr()}
 
 ---
 
 ### Slide 1: ${isId ? 'Status Operasi & KPI Mingguan' : 'Operational Status & Weekly KPIs'}
 - **${isId ? 'Total Aktivitas' : 'Total Activities'}:** ${periodActivities.length} (${completedActivities.length} ${isId ? 'selesai' : 'completed'}, ${inProgressActivities.length} ${isId ? 'berjalan' : 'in-progress'})
-- **${isId ? 'Kepatuhan HSE' : 'HSE Compliance'}:** ${periodHSE.length} ${isId ? 'observasi' : 'observations'} (Zero LTI)
+- **${isId ? 'Observasi HSE' : 'HSE Observations'}:** ${periodHSE.length} ${isId ? 'observasi' : 'observations'} (${periodHSE.filter((h) => h.type !== 'Safe Act' && h.status !== 'Closed').length} ${isId ? 'temuan aktif' : 'open findings'})
 - **${isId ? 'Kualitas Fluida Lab' : 'Lab Fluid Quality'}:** ${inSpecLab.length} In-Spec / ${outOfSpecLab.length} Out-of-Spec
 - **${isId ? 'Tindak Lanjut Terbuka' : 'Open Action Items'}:** ${openFollowUps.length} (${criticalActions.length} Critical, ${overdueFollowUps.length} Overdue)
 

@@ -8,11 +8,20 @@ import {
   CheckCircle2,
   Trash2,
   Edit2,
-  Shield,
-  Layers,
+  CalendarClock,
+  Gauge,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { EquipmentRecord } from '../../types';
+import {
+  EquipmentCalibrationStatus,
+  EquipmentOperationalStatus,
+  EquipmentRecord,
+} from '../../types';
+import {
+  getEffectiveEquipmentOperationalStatus,
+  isEquipmentMaintenanceDue,
+  getTodayDateStr,
+} from '../../utils/operations';
 
 export const EquipmentView: React.FC = () => {
   const {
@@ -24,13 +33,15 @@ export const EquipmentView: React.FC = () => {
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedOpStatus, setSelectedOpStatus] = useState<string>('ALL');
+  const [selectedCalibration, setSelectedCalibration] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<EquipmentRecord | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const todayStr = getTodayDateStr();
+
   // Form states
-  const todayStr = new Date().toISOString().split('T')[0];
   const [tagNumber, setTagNumber] = useState('');
   const [name, setName] = useState('');
   const [area, setArea] = useState('CPP Train-1');
@@ -41,9 +52,14 @@ export const EquipmentView: React.FC = () => {
   const [actionTaken, setActionTaken] = useState('');
   const [downtimeHours, setDowntimeHours] = useState<number>(0);
   const [sparesUsed, setSparesUsed] = useState('');
-  const [status, setStatus] = useState<
-    'Under Observation' | 'Repaired' | 'Awaiting Spares' | 'Scheduled Overhaul'
-  >('Under Observation');
+  const [status, setStatus] = useState<EquipmentRecord['status']>('Under Observation');
+  const [operationalStatus, setOperationalStatus] =
+    useState<EquipmentOperationalStatus>('Operational');
+  const [lastMaintenanceDate, setLastMaintenanceDate] = useState('');
+  const [nextMaintenanceDate, setNextMaintenanceDate] = useState('');
+  const [calibrationStatus, setCalibrationStatus] =
+    useState<EquipmentCalibrationStatus>('Not Required');
+  const [calibrationDate, setCalibrationDate] = useState('');
   const [pic, setPic] = useState(userProfile?.name?.split(',')[0] || 'Reliability Eng');
 
   const openAdd = () => {
@@ -59,6 +75,11 @@ export const EquipmentView: React.FC = () => {
     setDowntimeHours(0);
     setSparesUsed('');
     setStatus('Under Observation');
+    setOperationalStatus('Operational');
+    setLastMaintenanceDate('');
+    setNextMaintenanceDate('');
+    setCalibrationStatus('Not Required');
+    setCalibrationDate('');
     setPic(userProfile?.name?.split(',')[0] || 'Maintenance PIC');
     setIsModalOpen(true);
   };
@@ -76,6 +97,11 @@ export const EquipmentView: React.FC = () => {
     setDowntimeHours(item.downtimeHours);
     setSparesUsed(item.sparesUsed || '');
     setStatus(item.status);
+    setOperationalStatus(getEffectiveEquipmentOperationalStatus(item, todayStr));
+    setLastMaintenanceDate(item.lastMaintenanceDate || '');
+    setNextMaintenanceDate(item.nextMaintenanceDate || '');
+    setCalibrationStatus(item.calibrationStatus || 'Not Required');
+    setCalibrationDate(item.calibrationDate || '');
     setPic(item.pic);
     setIsModalOpen(true);
   };
@@ -98,6 +124,11 @@ export const EquipmentView: React.FC = () => {
       downtimeHours: Number(downtimeHours) || 0,
       sparesUsed: sparesUsed.trim() || undefined,
       status,
+      operationalStatus,
+      lastMaintenanceDate: lastMaintenanceDate || undefined,
+      nextMaintenanceDate: nextMaintenanceDate || undefined,
+      calibrationStatus,
+      calibrationDate: calibrationDate || undefined,
       pic,
       createdAt: editingItem ? editingItem.createdAt : nowIso,
       updatedAt: nowIso,
@@ -109,7 +140,10 @@ export const EquipmentView: React.FC = () => {
 
   const filtered = useMemo(() => {
     return equipment.filter((e) => {
-      if (selectedStatus !== 'ALL' && e.status !== selectedStatus) return false;
+      const effOp = getEffectiveEquipmentOperationalStatus(e, todayStr);
+      if (selectedOpStatus !== 'ALL' && effOp !== selectedOpStatus) return false;
+      const cal = e.calibrationStatus || 'Not Required';
+      if (selectedCalibration !== 'ALL' && cal !== selectedCalibration) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matches =
@@ -117,220 +151,305 @@ export const EquipmentView: React.FC = () => {
           e.name.toLowerCase().includes(q) ||
           e.problemDescription.toLowerCase().includes(q) ||
           e.area.toLowerCase().includes(q) ||
+          e.system.toLowerCase().includes(q) ||
           e.pic.toLowerCase().includes(q);
         if (!matches) return false;
       }
       return true;
     });
-  }, [equipment, selectedStatus, searchQuery]);
+  }, [equipment, selectedOpStatus, selectedCalibration, searchQuery, todayStr]);
 
-  // Aggregate stats
-  const underObservation = equipment.filter((e) => e.status === 'Under Observation').length;
+  const operationalCount = equipment.filter(
+    (e) => getEffectiveEquipmentOperationalStatus(e, todayStr) === 'Operational'
+  ).length;
+  const maintenanceDueCount = equipment.filter((e) =>
+    isEquipmentMaintenanceDue(e, todayStr)
+  ).length;
   const totalDowntime = equipment.reduce((acc, curr) => acc + curr.downtimeHours, 0);
+
+  const getOpBadge = (op: EquipmentOperationalStatus) => {
+    switch (op) {
+      case 'Operational':
+        return 'bg-[#16A085]/10 text-[#16A085] border-[#16A085]/25';
+      case 'Under Maintenance':
+        return 'bg-[#3986D8]/10 text-[#3986D8] border-[#3986D8]/25';
+      case 'Maintenance Due':
+        return 'bg-[#E5A52B]/15 text-[#9f6812] dark:text-amber-300 border-[#E5A52B]/30';
+      case 'Out of Service':
+        return 'bg-[#E05252]/10 text-[#E05252] border-[#E05252]/25';
+    }
+  };
+
+  const getCalBadge = (cal: EquipmentCalibrationStatus) => {
+    switch (cal) {
+      case 'Valid':
+        return 'text-[#16A085]';
+      case 'Due Soon':
+        return 'text-[#9f6812] dark:text-amber-300 font-semibold';
+      case 'Overdue':
+        return 'text-[#E05252] font-semibold';
+      default:
+        return 'text-[#718096]';
+    }
+  };
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {language === 'id' ? 'Log Peralatan & Troubleshooting Operasi' : 'Equipment & Troubleshooting Log'}
+          <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+            Equipment & Maintenance
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
-              ? 'Pencatatan gangguan unit kritikal, analisa akar masalah (RCA), spare part, dan downtime.'
-              : 'Tracking asset failures, root-cause investigations, replacement parts, and downtime metrics.'}
+              ? 'Pemantauan kondisi aset, jadwal perawatan, status kalibrasi, serta riwayat troubleshooting & downtime.'
+              : 'Track asset operational status, maintenance schedules, calibration status, RCA, and downtime.'}
           </p>
         </div>
 
         <button
           type="button"
           onClick={openAdd}
-          className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0ea393] transition-colors whitespace-nowrap"
         >
-          <Plus className="h-3.5 w-3.5" />
-          <span>{language === 'id' ? 'Catat Kerusakan / Masalah' : 'Log Equipment Issue'}</span>
+          <Plus className="h-4 w-4" />
+          <span>{language === 'id' ? 'Add Equipment Record' : 'Add Equipment Record'}</span>
         </button>
       </div>
 
-      {/* Summary Stat Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Insiden Peralatan</span>
-            <Wrench className="h-4 w-4 text-slate-400" />
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4">
+          <div className="flex items-center justify-between text-xs text-[#718096]">
+            <span>Total Assets</span>
+            <Wrench className="h-4 w-4 text-[#718096]" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+          <div className="mt-2 text-2xl font-bold font-mono text-[#172033] dark:text-white">
             {equipment.length}
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-500/20 bg-amber-50/15 dark:bg-amber-950/20 p-4">
-          <div className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-400 font-medium">
-            <span>Dalam Pemantauan (Under Observation)</span>
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4">
+          <div className="flex items-center justify-between text-xs text-[#718096]">
+            <span>Operational</span>
+            <CheckCircle2 className="h-4 w-4 text-[#16A085]" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
-            {underObservation}
+          <div className="mt-2 text-2xl font-bold font-mono text-[#16A085]">
+            {operationalCount}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Akumulasi Downtime</span>
-            <Clock className="h-4 w-4 text-slate-400" />
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4">
+          <div className="flex items-center justify-between text-xs text-[#718096]">
+            <span>Maintenance Due</span>
+            <AlertTriangle className="h-4 w-4 text-[#E5A52B]" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
-            {totalDowntime.toFixed(1)} <span className="text-sm font-sans font-normal text-slate-400">Jam</span>
+          <div className="mt-2 text-2xl font-bold font-mono text-[#9f6812] dark:text-amber-400">
+            {maintenanceDueCount}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4">
+          <div className="flex items-center justify-between text-xs text-[#718096]">
+            <span>Total Downtime</span>
+            <Clock className="h-4 w-4 text-[#3986D8]" />
+          </div>
+          <div className="mt-2 text-2xl font-bold font-mono text-[#172033] dark:text-white">
+            {totalDowntime.toFixed(1)} <span className="text-xs font-sans font-normal text-[#718096]">hrs</span>
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+      <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#718096]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={language === 'id' ? 'Cari tag (P-102A), nama unit, area...' : 'Search tag, asset name...'}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+              placeholder={
+                language === 'id'
+                  ? 'Cari tag (P-102A), nama unit, area, PIC...'
+                  : 'Search tag, equipment name, area, PIC...'
+              }
+              className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900/60 pl-9 pr-3 py-1.5 text-[13px] text-[#172033] dark:text-slate-100 placeholder-[#718096] focus:border-[#12B8A6] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs text-slate-500">{language === 'id' ? 'Status:' : 'Status:'}</span>
+          <div className="flex flex-wrap items-center gap-2">
             <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
+              value={selectedOpStatus}
+              onChange={(e) => setSelectedOpStatus(e.target.value)}
+              className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900/60 px-3 py-1.5 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
             >
-              <option value="ALL">-- Semua Status --</option>
-              <option value="Under Observation">Under Observation</option>
-              <option value="Repaired">Repaired</option>
-              <option value="Awaiting Spares">Awaiting Spares</option>
-              <option value="Scheduled Overhaul">Scheduled Overhaul</option>
+              <option value="ALL">All Operational Status</option>
+              <option value="Operational">Operational</option>
+              <option value="Maintenance Due">Maintenance Due</option>
+              <option value="Under Maintenance">Under Maintenance</option>
+              <option value="Out of Service">Out of Service</option>
+            </select>
+
+            <select
+              value={selectedCalibration}
+              onChange={(e) => setSelectedCalibration(e.target.value)}
+              className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900/60 px-3 py-1.5 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+            >
+              <option value="ALL">All Calibration</option>
+              <option value="Valid">Valid</option>
+              <option value="Due Soon">Due Soon</option>
+              <option value="Overdue">Overdue</option>
+              <option value="Not Required">Not Required</option>
             </select>
           </div>
         </div>
       </div>
 
-      {/* Equipment Records Grid / Cards */}
+      {/* Equipment Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filtered.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-xs text-slate-400 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            {language === 'id' ? 'Tidak ada catatan kerusakan peralatan.' : 'No equipment maintenance records found.'}
+          <div className="col-span-full py-12 text-center text-xs text-[#718096] rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C]">
+            {language === 'id'
+              ? 'Tidak ada catatan peralatan yang ditemukan.'
+              : 'No equipment maintenance records found.'}
           </div>
         ) : (
-          filtered.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between hover:border-teal-500/30 transition-colors"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-mono font-bold text-teal-600 dark:text-teal-400 text-xs">
-                    {item.tagNumber}
-                  </span>
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      item.status === 'Repaired'
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                        : item.status === 'Under Observation'
-                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                        : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </div>
-
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1 mb-1">
-                  {item.name}
-                </h3>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
-                  {item.area} · {item.system}
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2.5 border border-slate-100 dark:border-slate-800">
-                    <span className="font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
-                      {language === 'id' ? 'Masalah:' : 'Problem:'}
+          filtered.map((item) => {
+            const effOp = getEffectiveEquipmentOperationalStatus(item, todayStr);
+            const cal = item.calibrationStatus || 'Not Required';
+            const maintDue = isEquipmentMaintenanceDue(item, todayStr);
+            return (
+              <div
+                key={item.id}
+                className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5 flex flex-col justify-between hover:border-[#12B8A6]/45 transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="font-mono font-bold text-[#12B8A6] text-xs">
+                      {item.tagNumber}
                     </span>
-                    <p className="text-slate-600 dark:text-slate-400 line-clamp-2">
+                    <span
+                      className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${getOpBadge(
+                        effOp
+                      )}`}
+                    >
+                      {effOp}
+                    </span>
+                  </div>
+
+                  <h3 className="text-[14px] font-semibold text-[#172033] dark:text-white line-clamp-1">
+                    {item.name}
+                  </h3>
+                  <div className="text-[11px] text-[#718096] mt-0.5 mb-3">
+                    {item.area} · {item.system} · {item.status}
+                  </div>
+
+                  {/* Structured Maintenance & Calibration Rows */}
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA] dark:bg-slate-900/50 p-2.5 text-[11px] mb-3">
+                    <div>
+                      <span className="text-[#718096] block">Last Maintenance</span>
+                      <span className="font-mono font-medium text-[#172033] dark:text-slate-200">
+                        {item.lastMaintenanceDate || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#718096] flex items-center gap-1">
+                        <CalendarClock className="h-3 w-3" />
+                        Next Maint.
+                      </span>
+                      <span
+                        className={`font-mono font-medium ${
+                          maintDue
+                            ? 'text-[#E05252] font-semibold'
+                            : 'text-[#172033] dark:text-slate-200'
+                        }`}
+                      >
+                        {item.nextMaintenanceDate || '—'}
+                      </span>
+                    </div>
+                    <div className="col-span-2 pt-1.5 border-t border-[#E5EAF0] dark:border-slate-800 flex items-center justify-between">
+                      <span className="text-[#718096] inline-flex items-center gap-1">
+                        <Gauge className="h-3 w-3" />
+                        Calibration Status
+                      </span>
+                      <span className={`font-medium ${getCalBadge(cal)}`}>
+                        {cal}
+                        {item.calibrationDate ? ` (${item.calibrationDate})` : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <p className="text-[#718096] dark:text-slate-300 line-clamp-2">
+                      <strong className="text-[#172033] dark:text-slate-100">Issue:</strong>{' '}
                       {item.problemDescription}
                     </p>
+                    {item.actionTaken && (
+                      <p className="text-[#718096] dark:text-slate-300 line-clamp-2">
+                        <strong className="text-[#12B8A6]">Action:</strong> {item.actionTaken}
+                      </p>
+                    )}
+                    {item.sparesUsed && (
+                      <p className="text-[11px] text-[#718096]">Part: {item.sparesUsed}</p>
+                    )}
                   </div>
+                </div>
 
-                  {item.rootCauseAnalysis && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                      <strong className="text-slate-700 dark:text-slate-300">RCA:</strong> {item.rootCauseAnalysis}
-                    </div>
-                  )}
-
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    <strong className="text-teal-600 dark:text-teal-400">Tindakan:</strong> {item.actionTaken}
+                <div className="flex items-center justify-between pt-3 mt-4 border-t border-[#E5EAF0] dark:border-slate-800 text-[11px]">
+                  <div className="text-[#718096] font-mono">
+                    Downtime:{' '}
+                    <span className="font-semibold text-[#172033] dark:text-slate-200">
+                      {item.downtimeHours}h
+                    </span>
                   </div>
-
-                  {item.sparesUsed && (
-                    <div className="text-[10px] text-slate-500 italic">
-                      Part: {item.sparesUsed}
-                    </div>
-                  )}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(item)}
+                      className="rounded p-1 text-[#718096] hover:text-[#12B8A6] hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
+                      title="Edit"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingId(item.id)}
+                      className="rounded p-1 text-[#718096] hover:text-[#E05252] hover:bg-[#E05252]/10"
+                      title="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              <div className="flex items-center justify-between pt-3 mt-4 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                <div className="text-slate-400 font-mono">
-                  Downtime: <span className="font-bold text-slate-700 dark:text-slate-200">{item.downtimeHours}h</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(item)}
-                    className="p-1 text-slate-400 hover:text-teal-500"
-                    title="Edit"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeletingId(item.id)}
-                    className="p-1 text-slate-400 hover:text-rose-500"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl my-8">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {editingItem ? 'Edit Catatan Peralatan' : 'Input Catatan Kerusakan & Troubleshooting'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10172A]/60 p-4 backdrop-blur-[2px] overflow-y-auto">
+          <div className="relative w-full max-w-2xl rounded-xl border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] shadow-2xl my-8 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-[#E5EAF0] dark:border-slate-800 px-6 py-4 shrink-0">
+              <h3 className="text-base font-bold text-[#172033] dark:text-white">
+                {editingItem ? 'Edit Equipment & Maintenance' : 'New Equipment & Maintenance Record'}
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-[#718096] hover:text-[#172033] dark:hover:text-white text-xl leading-none"
               >
                 ×
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSave} className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
                     Tag Number *
                   </label>
                   <input
@@ -339,12 +458,12 @@ export const EquipmentView: React.FC = () => {
                     value={tagNumber}
                     onChange={(e) => setTagNumber(e.target.value)}
                     placeholder="e.g. P-102A"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Nama Unit Peralatan *
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Equipment Name *
                   </label>
                   <input
                     type="text"
@@ -352,95 +471,173 @@ export const EquipmentView: React.FC = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Main Crude Transfer Pump"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Area Lokasi
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Area
                   </label>
                   <input
                     type="text"
                     value={area}
                     onChange={(e) => setArea(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Sistem
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    System
                   </label>
                   <input
                     type="text"
                     value={system}
                     onChange={(e) => setSystem(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Tanggal Insiden
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Issue Date
                   </label>
                   <input
                     type="date"
                     value={issueDate}
                     onChange={(e) => setIssueDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
               </div>
 
+              {/* Structured Maintenance & Calibration Block */}
+              <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA] dark:bg-slate-900/50 p-4 space-y-3">
+                <h4 className="text-xs font-semibold text-[#172033] dark:text-slate-200">
+                  Maintenance Schedule & Calibration (Optional)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#718096] mb-1">
+                      Operational Status
+                    </label>
+                    <select
+                      value={operationalStatus}
+                      onChange={(e) =>
+                        setOperationalStatus(e.target.value as EquipmentOperationalStatus)
+                      }
+                      className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-2.5 py-1.5 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+                    >
+                      <option value="Operational">Operational</option>
+                      <option value="Maintenance Due">Maintenance Due</option>
+                      <option value="Under Maintenance">Under Maintenance</option>
+                      <option value="Out of Service">Out of Service</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#718096] mb-1">
+                      Last Maintenance
+                    </label>
+                    <input
+                      type="date"
+                      value={lastMaintenanceDate}
+                      onChange={(e) => setLastMaintenanceDate(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-2.5 py-1.5 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#718096] mb-1">
+                      Next Maintenance
+                    </label>
+                    <input
+                      type="date"
+                      value={nextMaintenanceDate}
+                      onChange={(e) => setNextMaintenanceDate(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-2.5 py-1.5 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#718096] mb-1">
+                      Calibration Status
+                    </label>
+                    <select
+                      value={calibrationStatus}
+                      onChange={(e) =>
+                        setCalibrationStatus(e.target.value as EquipmentCalibrationStatus)
+                      }
+                      className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-2.5 py-1.5 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+                    >
+                      <option value="Not Required">Not Required</option>
+                      <option value="Valid">Valid</option>
+                      <option value="Due Soon">Due Soon</option>
+                      <option value="Overdue">Overdue</option>
+                    </select>
+                  </div>
+                </div>
+                {calibrationStatus !== 'Not Required' && (
+                  <div className="max-w-xs">
+                    <label className="block text-[11px] font-medium text-[#718096] mb-1">
+                      Calibration Date
+                    </label>
+                    <input
+                      type="date"
+                      value={calibrationDate}
+                      onChange={(e) => setCalibrationDate(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-2.5 py-1.5 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Deskripsi Kerusakan / Problem *
+                <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                  Problem / Issue Description *
                 </label>
                 <textarea
                   rows={2}
                   required
                   value={problemDescription}
                   onChange={(e) => setProblemDescription(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Analisa Akar Masalah (Root Cause Analysis - RCA)
+                <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                  Root Cause Analysis (RCA)
                 </label>
                 <textarea
                   rows={2}
                   value={rootCauseAnalysis}
                   onChange={(e) => setRootCauseAnalysis(e.target.value)}
-                  placeholder="e.g. Kegagalan pelumasan bearing, kontaminasi fluida..."
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                  placeholder="e.g. Bearing lubrication degradation, fluid contamination..."
+                  className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Tindakan Perbaikan yang Dilakukan (Action Taken) *
+                <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                  Action Taken *
                 </label>
                 <textarea
                   rows={2}
                   required
                   value={actionTaken}
                   onChange={(e) => setActionTaken(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Status Operasional
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Maintenance Log Status
                   </label>
                   <select
                     value={status}
-                    onChange={(e) => setStatus(e.target.value as typeof status)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    onChange={(e) => setStatus(e.target.value as EquipmentRecord['status'])}
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   >
                     <option value="Under Observation">Under Observation</option>
                     <option value="Repaired">Repaired</option>
@@ -449,44 +646,44 @@ export const EquipmentView: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Downtime (Jam)
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Downtime (Hours)
                   </label>
                   <input
                     type="number"
                     step="0.5"
                     value={downtimeHours}
                     onChange={(e) => setDowntimeHours(parseFloat(e.target.value) || 0)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs font-mono text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Spare Part Digunakan
+                  <label className="block text-xs font-semibold text-[#172033] dark:text-slate-300 mb-1">
+                    Spares Used
                   </label>
                   <input
                     type="text"
                     value={sparesUsed}
                     onChange={(e) => setSparesUsed(e.target.value)}
                     placeholder="e.g. Mechanical Seal Kit"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-3 py-2 text-xs text-[#172033] dark:text-slate-100 focus:border-[#12B8A6] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#E5EAF0] dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300"
+                  className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-4 py-2 text-xs font-medium text-[#172033] dark:text-slate-300"
                 >
-                  Batal
+                  {language === 'id' ? 'Batal' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-teal-600 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-500"
+                  className="rounded-lg bg-[#12B8A6] px-5 py-2 text-xs font-semibold text-white hover:bg-[#0ea393]"
                 >
-                  Simpan Catatan
+                  {language === 'id' ? 'Save Record' : 'Save Record'}
                 </button>
               </div>
             </form>
@@ -496,21 +693,23 @@ export const EquipmentView: React.FC = () => {
 
       {/* Delete Confirmation */}
       {deletingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">
-              Hapus Data Peralatan?
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10172A]/60 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] p-6 shadow-2xl">
+            <h3 className="text-sm font-bold text-[#172033] dark:text-white mb-2">
+              {language === 'id' ? 'Hapus Data Peralatan?' : 'Delete Equipment Record?'}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Hapus log peralatan "{deletingId}"?
+            <p className="text-xs text-[#718096] mb-4">
+              {language === 'id'
+                ? `Hapus catatan peralatan "${deletingId}"?`
+                : `Permanently delete equipment record "${deletingId}"?`}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeletingId(null)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300"
+                className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-3 py-1.5 text-xs text-[#172033] dark:text-slate-300"
               >
-                Batal
+                {language === 'id' ? 'Batal' : 'Cancel'}
               </button>
               <button
                 type="button"
@@ -518,9 +717,9 @@ export const EquipmentView: React.FC = () => {
                   await deleteEquipment(deletingId);
                   setDeletingId(null);
                 }}
-                className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                className="rounded-lg bg-[#E05252] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
-                Hapus
+                {language === 'id' ? 'Hapus' : 'Delete'}
               </button>
             </div>
           </div>

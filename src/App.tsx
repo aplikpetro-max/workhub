@@ -21,6 +21,8 @@ import { EquipmentView } from './components/equipment/EquipmentView';
 import { HSEView } from './components/hse/HSEView';
 import { MeetingsView } from './components/meetings/MeetingsView';
 import { SettingsView } from './components/settings/SettingsView';
+import { ModuleFoundationView } from './components/foundation/ModuleFoundationView';
+import { ModuleConfigurationView } from './components/admin/ModuleConfigurationView';
 
 const MainLayout: React.FC = () => {
   const { currentModule, sidebarCollapsed, isLoading } = useApp();
@@ -49,30 +51,61 @@ const MainLayout: React.FC = () => {
         return <MeetingsView />;
       case 'settings':
         return <SettingsView />;
+      case 'module-configuration':
+        return <ModuleConfigurationView />;
+      case 'analytics-reports':
+      case 'test-requests':
+      case 'analytical-results':
+      case 'qc-management':
+      case 'certificate-of-analysis':
+      case 'equipment-instruments':
+      case 'calibration-management':
+      case 'chemical-reagents':
+      case 'quality-management':
+      case 'document-control':
+      case 'deviation-capa':
+      case 'audit-trail':
+      case 'operational-monitoring':
+      case 'sampling-schedule':
+      case 'organization-sites':
+      case 'user-management':
+      case 'form-builder':
+      case 'workflow-builder':
+      case 'dashboard-builder':
+        return <ModuleFoundationView route={currentModule} />;
       default:
         return <DashboardView />;
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased">
-      {/* Sidebar */}
+    <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0B1120] text-[#172033] dark:text-slate-100 flex flex-col antialiased">
+      {/* Sidebar (fixed on desktop + slide-over drawer on mobile) */}
       <Sidebar />
 
       {/* Main Content Viewport */}
       <div
-        className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
-          sidebarCollapsed ? 'md:pl-16' : 'md:pl-64'
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${
+          sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-64'
         }`}
       >
         <Header />
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">
           {isLoading ? (
-            <div className="flex h-96 items-center justify-center text-xs text-slate-400">
-              <div className="flex flex-col items-center gap-3">
-                <div className="h-7 w-7 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
-                <span>Memuat Database Operasional WorkHub - Aplik Sumas Arifin...</span>
+            <div className="space-y-4">
+              <div className="h-8 w-56 rounded-lg bg-slate-200/70 dark:bg-slate-800 animate-pulse" />
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-24 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] animate-pulse"
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="lg:col-span-2 h-72 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] animate-pulse" />
+                <div className="h-72 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] animate-pulse" />
               </div>
             </div>
           ) : (

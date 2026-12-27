@@ -233,6 +233,18 @@ export interface LabTemplate {
   updatedAt: string;
 }
 
+export type EquipmentOperationalStatus =
+  | 'Operational'
+  | 'Under Maintenance'
+  | 'Out of Service'
+  | 'Maintenance Due';
+
+export type EquipmentCalibrationStatus =
+  | 'Valid'
+  | 'Due Soon'
+  | 'Overdue'
+  | 'Not Required';
+
 export interface EquipmentRecord {
   id: string; // e.g. "EQP-2026-0012"
   tagNumber: string; // e.g. "P-102A"
@@ -246,6 +258,11 @@ export interface EquipmentRecord {
   downtimeHours: number;
   sparesUsed?: string;
   status: 'Under Observation' | 'Repaired' | 'Awaiting Spares' | 'Scheduled Overhaul';
+  operationalStatus?: EquipmentOperationalStatus;
+  lastMaintenanceDate?: string; // YYYY-MM-DD
+  nextMaintenanceDate?: string; // YYYY-MM-DD
+  calibrationStatus?: EquipmentCalibrationStatus;
+  calibrationDate?: string; // YYYY-MM-DD
   pic: string;
   createdAt: string;
   updatedAt: string;

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HSEObservationRecord } from '../../types';
+import { getTodayDateStr } from '../../utils/operations';
 
 export const HSEView: React.FC = () => {
   const { hse, saveHSE, deleteHSE, language, userProfile } = useApp();
@@ -23,7 +24,7 @@ export const HSEView: React.FC = () => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Form states
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayDateStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
 
   const [location, setLocation] = useState('Manifold TB-04 Area');
@@ -89,17 +90,23 @@ export const HSEView: React.FC = () => {
   });
 
   const safeActs = hse.filter((h) => h.type === 'Safe Act').length;
-  const unsafeFindings = hse.filter((h) => h.type !== 'Safe Act').length;
+  const openUnsafeFindings = hse.filter(
+    (h) => h.type !== 'Safe Act' && h.status !== 'Closed'
+  ).length;
+  const latestObservationDate = hse.reduce<string | null>(
+    (latest, item) => (!latest || item.date > latest ? item.date : latest),
+    null
+  );
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {language === 'id' ? 'Observasi HSE & Keselamatan Kerja' : 'HSE & Safety Observations'}
+          <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+            {language === 'id' ? 'HSE & Keselamatan' : 'HSE & Safety'}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
               ? 'Pencatatan kartu STOP, pengamatan tindakan aman/tidak aman, dan pencegahan insiden lapangan.'
               : 'Safety observation cards, hazard identifications, safe act recognition, and spill prevention.'}
@@ -109,38 +116,66 @@ export const HSEView: React.FC = () => {
         <button
           type="button"
           onClick={openAdd}
-          className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 shadow-sm transition-colors"
+          className="flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           <span>{language === 'id' ? 'Input Observasi HSE' : 'New HSE Observation'}</span>
         </button>
       </div>
 
-      {/* Zero LTI Achievement Banner */}
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/15 dark:bg-emerald-950/20 p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Real-time HSE Summary Banner (Database-driven) */}
+      <div className="rounded-xl border border-[#16A085]/25 bg-[#16A085]/5 dark:bg-emerald-950/20 p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#16A085]/15 text-[#16A085] dark:text-emerald-400 border border-[#16A085]/30">
               <Award className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                Pencapaian Keselamatan Kerja (Safety Milestone)
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#16A085] dark:text-emerald-400">
+                {language === 'id'
+                  ? 'Ringkasan Observasi HSE (Data Aktual)'
+                  : 'HSE Observation Summary (Live Data)'}
               </div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                524 Hari Kerja Selamat Tanpa Kehilangan Jam Kerja (Zero LTI)
+              <div className="text-[14px] font-semibold text-[#172033] dark:text-white mt-0.5 tabular-nums">
+                {hse.length === 0
+                  ? language === 'id'
+                    ? 'Belum ada observasi HSE yang tercatat.'
+                    : 'No HSE observations recorded yet.'
+                  : language === 'id'
+                  ? `${hse.length} total observasi · Terakhir dicatat ${latestObservationDate}`
+                  : `${hse.length} total observations · Last recorded ${latestObservationDate}`}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-mono">
+          <div className="flex items-center gap-5 text-xs">
             <div>
-              <span className="text-slate-400 block text-[10px]">Tindakan Aman</span>
-              <span className="font-bold text-emerald-500 text-sm tabular-nums">{safeActs} Terkonfirmasi</span>
+              <span className="text-[#718096] dark:text-slate-400 block text-[11px]">
+                {language === 'id' ? 'Total Observasi' : 'Total Logged'}
+              </span>
+              <span className="font-bold text-[#172033] dark:text-white text-sm tabular-nums">
+                {hse.length}
+              </span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">Temuan Bahaya Dimutasi</span>
-              <span className="font-bold text-teal-400 text-sm tabular-nums">{unsafeFindings} Item</span>
+              <span className="text-[#718096] dark:text-slate-400 block text-[11px]">
+                {language === 'id' ? 'Tindakan Aman' : 'Safe Acts'}
+              </span>
+              <span className="font-bold text-[#16A085] text-sm tabular-nums">
+                {safeActs}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#718096] dark:text-slate-400 block text-[11px]">
+                {language === 'id' ? 'Temuan Aktif' : 'Open Findings'}
+              </span>
+              <span
+                className={`font-bold text-sm tabular-nums ${
+                  openUnsafeFindings > 0 ? 'text-[#E05252]' : 'text-[#16A085]'
+                }`}
+              >
+                {openUnsafeFindings}
+              </span>
             </div>
           </div>
         </div>

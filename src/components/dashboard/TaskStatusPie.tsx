@@ -8,6 +8,7 @@ import {
   Legend,
 } from 'recharts';
 import { FollowUpRecord, Language } from '../../types';
+import { getEffectiveFollowUpStatus } from '../../utils/operations';
 
 interface TaskStatusPieProps {
   followUps: FollowUpRecord[];
@@ -21,45 +22,70 @@ export const TaskStatusPie: React.FC<TaskStatusPieProps> = ({ followUps, languag
     Open: 0,
     Pending: 0,
     Overdue: 0,
+    Cancelled: 0,
   };
 
   followUps.forEach((fu) => {
-    if (fu.status === 'Completed') counts.Completed += 1;
-    else if (fu.status === 'Overdue') counts.Overdue += 1;
-    else if (fu.status === 'In Progress') counts['In Progress'] += 1;
-    else if (fu.status === 'Pending') counts.Pending += 1;
-    else if (fu.status === 'Open') counts.Open += 1;
+    const eff = getEffectiveFollowUpStatus(fu);
+    counts[eff] = (counts[eff] || 0) + 1;
   });
 
   const rawData = [
-    { name: language === 'id' ? 'Selesai' : 'Completed', value: counts.Completed, color: '#10b981' },
-    { name: language === 'id' ? 'Berjalan' : 'In Progress', value: counts['In Progress'], color: '#0d9488' },
-    { name: language === 'id' ? 'Terbuka' : 'Open', value: counts.Open, color: '#64748b' },
-    { name: language === 'id' ? 'Tertunda' : 'Pending', value: counts.Pending, color: '#f59e0b' },
-    { name: language === 'id' ? 'Terlambat' : 'Overdue', value: counts.Overdue, color: '#ef4444' },
+    {
+      name: language === 'id' ? 'Completed' : 'Completed',
+      value: counts.Completed,
+      color: '#16A085',
+    },
+    {
+      name: language === 'id' ? 'In Progress' : 'In Progress',
+      value: counts['In Progress'],
+      color: '#3986D8',
+    },
+    {
+      name: language === 'id' ? 'Not Started' : 'Not Started',
+      value: counts.Open,
+      color: '#64748B',
+    },
+    {
+      name: language === 'id' ? 'Pending' : 'Pending',
+      value: counts.Pending,
+      color: '#E5A52B',
+    },
+    {
+      name: language === 'id' ? 'Overdue' : 'Overdue',
+      value: counts.Overdue,
+      color: '#E05252',
+    },
+    {
+      name: language === 'id' ? 'Cancelled' : 'Cancelled',
+      value: counts.Cancelled,
+      color: '#CBD5E1',
+    },
   ];
 
   const data = rawData.filter((d) => d.value > 0);
 
   if (data.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center text-xs text-slate-400">
-        {language === 'id' ? 'Tidak ada data tindak lanjut.' : 'No follow-up records found.'}
+      <div className="flex h-60 items-center justify-center text-xs text-[#718096] dark:text-slate-400">
+        {language === 'id'
+          ? 'Belum ada data Action Tracker.'
+          : 'No Action Tracker records found.'}
       </div>
     );
   }
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
             data={data}
             cx="50%"
-            cy="50%"
-            innerRadius={50}
-            outerRadius={75}
-            paddingAngle={3}
+            cy="46%"
+            innerRadius={52}
+            outerRadius={76}
+            paddingAngle={2}
             dataKey="value"
           >
             {data.map((entry, index) => (
@@ -68,17 +94,19 @@ export const TaskStatusPie: React.FC<TaskStatusPieProps> = ({ followUps, languag
           </Pie>
           <Tooltip
             contentStyle={{
-              backgroundColor: '#0f172a',
-              borderColor: '#334155',
+              backgroundColor: '#10172A',
+              borderColor: '#172238',
               borderRadius: '8px',
-              fontSize: '11px',
-              color: '#f8fafc',
+              fontSize: '12px',
+              color: '#F8FAFC',
             }}
           />
           <Legend
             verticalAlign="bottom"
             align="center"
-            wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }}
+            iconType="circle"
+            iconSize={8}
+            wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
           />
         </PieChart>
       </ResponsiveContainer>

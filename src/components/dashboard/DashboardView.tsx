@@ -8,24 +8,35 @@ import {
   Calendar,
   Plus,
   ArrowRight,
-  TrendingUp,
-  FileText,
-  FlaskConical,
-  Wrench,
-  ShieldAlert,
-  Sparkles,
-  RotateCcw,
+  ListChecks,
   Boxes,
   PackageCheck,
+  RotateCcw,
+  Wrench,
+  FlaskConical,
+  FileSignature,
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp, NavModule } from '../../context/AppContext';
 import { KPICard } from './KPICard';
 import { ActivityChart } from './ActivityChart';
 import { TaskStatusPie } from './TaskStatusPie';
 import {
+  ActivityTrendChart,
+  PriorityDistributionChart,
+  DepartmentPerformanceChart,
+} from './DashboardCharts';
+import {
   isRecordExpired,
   isRecordWarning,
 } from '../inventory/inventoryHelpers';
+import {
+  formatLocalDateStr,
+  getTodayDateStr,
+  isFollowUpOverdue,
+  isFollowUpClosed,
+  isEquipmentMaintenanceDue,
+  getPendingLabApprovals,
+} from '../../utils/operations';
 import { SampleReceivingStatus } from '../../types';
 
 export const DashboardView: React.FC = () => {
@@ -33,6 +44,7 @@ export const DashboardView: React.FC = () => {
     activities,
     followUps,
     labRecords,
+    samplingPoints,
     equipment,
     materialInventory,
     sampleReceivings,
@@ -45,16 +57,15 @@ export const DashboardView: React.FC = () => {
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
   type DateFilterType = 'today' | 'week' | 'month' | 'custom';
-  const [dateFilter, setDateFilter] = useState<DateFilterType>('week');
+  const [dateFilter, setDateFilter] = useState<DateFilterType>('month');
+  const todayStr = getTodayDateStr();
+
   const [customStart, setCustomStart] = useState(() => {
     const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().split('T')[0];
+    d.setDate(d.getDate() - 14);
+    return formatLocalDateStr(d);
   });
-  const [customEnd, setCustomEnd] = useState(() => new Date().toISOString().split('T')[0]);
-
-  // Compute date boundaries
-  const todayStr = new Date().toISOString().split('T')[0];
+  const [customEnd, setCustomEnd] = useState(() => todayStr);
 
   const dateRange = useMemo(() => {
     const now = new Date();
@@ -62,73 +73,51 @@ export const DashboardView: React.FC = () => {
       return { start: todayStr, end: todayStr };
     }
     if (dateFilter === 'week') {
-      const day = now.getDay();
-      const diffToMonday = now.getDate() - day + (day === 0 ? -6 : 1);
-      const monday = new Date(now.setDate(diffToMonday));
+      const clone = new Date(now);
+      const day = clone.getDay();
+      const diffToMonday = clone.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(clone.setDate(diffToMonday));
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
       return {
-        start: monday.toISOString().split('T')[0],
-        end: sunday.toISOString().split('T')[0],
+        start: formatLocalDateStr(monday),
+        end: formatLocalDateStr(sunday),
       };
     }
     if (dateFilter === 'month') {
       const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
       return {
-        start: firstDay.toISOString().split('T')[0],
-        end: lastDay.toISOString().split('T')[0],
+        start: formatLocalDateStr(firstDay),
+        end: formatLocalDateStr(lastDay),
       };
     }
     return { start: customStart, end: customEnd };
   }, [dateFilter, customStart, customEnd, todayStr]);
 
-  // Filter activities strictly within selected date range
-  const filteredActivities = useMemo(() => {
-    return activities.filter(
-      (a) => a.activityDate >= dateRange.start && a.activityDate <= dateRange.end
-    );
-  }, [activities, dateRange]);
+  const filteredActivities = useMemo(
+    () =>
+      activities.filter(
+        (a) => a.activityDate >= dateRange.start && a.activityDate <= dateRange.end
+      ),
+    [activities, dateRange]
+  );
 
-  // Calculate dynamic KPIs
+  // 6 KPIs from actual database records
   const totalActivities = filteredActivities.length;
-  const completedTasks = filteredActivities.filter((a) => a.status === 'Completed').length;
-  const ongoingTasks = filteredActivities.filter(
+  const completedActivities = filteredActivities.filter(
+    (a) => a.status === 'Completed'
+  ).length;
+  const inProgressActivities = filteredActivities.filter(
     (a) => a.status === 'In Progress' || a.status === 'Scheduled'
   ).length;
-
-  const openFollowUps = followUps.filter(
-    (f) => f.status === 'Open' || f.status === 'In Progress' || f.status === 'Pending'
+  const criticalActivities = filteredActivities.filter(
+    (a) => a.priority === 'Critical' && a.status !== 'Completed' && a.status !== 'Cancelled'
   ).length;
-  const overdueTasks = followUps.filter((f) => f.status === 'Overdue').length;
-  const criticalIssues = followUps.filter(
-    (f) => f.priority === 'Critical' && f.status !== 'Completed'
-  ).length;
-
-  // Today's activities
-  const todayActivities = activities.filter((a) => a.activityDate === todayStr);
-
-  // Upcoming deadlines (within next 7 days, not completed)
-  const upcomingDeadlines = followUps
-    .filter(
-      (f) =>
-        f.status !== 'Completed' &&
-        f.status !== 'Cancelled' &&
-        f.dueDate >= todayStr
-    )
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    .slice(0, 5);
-
-  // Outstanding follow-ups (overdue or high priority)
-  const outstandingFollowUps = followUps
-    .filter((f) => f.status !== 'Completed' && f.status !== 'Cancelled')
-    .sort((a, b) => {
-      if (a.status === 'Overdue') return -1;
-      if (b.status === 'Overdue') return 1;
-      if (a.priority === 'Critical') return -1;
-      return 1;
-    })
-    .slice(0, 5);
+  const overdueActions = followUps.filter((f) => isFollowUpOverdue(f, todayStr)).length;
+  const openActions = followUps.filter((f) => !isFollowUpClosed(f.status)).length;
+  const completionPct =
+    totalActivities > 0 ? Math.round((completedActivities / totalActivities) * 100) : 0;
 
   // Material Inventory & Logistics metrics
   const materialStats = useMemo(() => {
@@ -141,7 +130,6 @@ export const DashboardView: React.FC = () => {
     const okPct = total > 0 ? Math.round((conditionOk / total) * 100) : 100;
     const receivedPct = total > 0 ? Math.round((received / total) * 100) : 0;
 
-    // Prioritize expired/warning items, then most recently updated/dated
     const highlights = [...materialInventory]
       .sort((a, b) => {
         const aScore = isRecordExpired(a) ? 2 : isRecordWarning(a) ? 1 : 0;
@@ -154,7 +142,7 @@ export const DashboardView: React.FC = () => {
     return { total, received, delivered, expired, warning, okPct, receivedPct, highlights };
   }, [materialInventory]);
 
-  // Sampel Register metrics
+  // Sample Register metrics
   const sampleStats = useMemo(() => {
     const total = sampleReceivings.length;
     const pending = sampleReceivings.filter((s) => s.status === 'Pending Registration').length;
@@ -186,6 +174,124 @@ export const DashboardView: React.FC = () => {
     };
   }, [sampleReceivings]);
 
+  // Attention Required unified operational list
+  const attentionItems = useMemo(() => {
+    const list: Array<{
+      id: string;
+      category: 'overdue' | 'critical' | 'approval' | 'chemical' | 'maintenance' | 'lab';
+      title: string;
+      meta: string;
+      severity: 'critical' | 'warning' | 'info';
+      module: NavModule;
+    }> = [];
+
+    followUps
+      .filter((f) => isFollowUpOverdue(f, todayStr))
+      .forEach((f) => {
+        list.push({
+          id: `att-od-${f.id}`,
+          category: 'overdue',
+          title: f.title,
+          meta: `${language === 'id' ? 'Overdue' : 'Overdue'} · ${f.pic} · ${f.dueDate}`,
+          severity: 'critical',
+          module: 'follow-up',
+        });
+      });
+
+    activities
+      .filter((a) => a.priority === 'Critical' && a.status !== 'Completed' && a.status !== 'Cancelled')
+      .forEach((a) => {
+        list.push({
+          id: `att-act-${a.id}`,
+          category: 'critical',
+          title: a.title,
+          meta: `${language === 'id' ? 'Aktivitas Kritis' : 'Critical Activity'} · ${a.location} · ${a.activityDate}`,
+          severity: 'critical',
+          module: 'daily-log',
+        });
+      });
+
+    getPendingLabApprovals(samplingPoints).forEach((sp) => {
+      list.push({
+        id: `att-app-${sp.id}`,
+        category: 'approval',
+        title: `${sp.sampleId || sp.id} — ${sp.samplingPoint}`,
+        meta: `${sp.approvals?.workflowStatus} · ${sp.testedBy}`,
+        severity: 'info',
+        module: 'lab-monitoring',
+      });
+    });
+
+    materialInventory
+      .filter((m) => isRecordExpired(m) || isRecordWarning(m))
+      .slice(0, 6)
+      .forEach((m) => {
+        const exp = isRecordExpired(m);
+        list.push({
+          id: `att-mat-${m.id}`,
+          category: 'chemical',
+          title: `${m.material} (#${m.docNo})`,
+          meta: exp
+            ? `Expired${m.expiryDate ? ` · ${m.expiryDate}` : ''} · ${m.cabinet || m.goToLocation}`
+            : `${language === 'id' ? 'Segera Expired / Stok Rendah' : 'Expiring / Low Stock'} · ${m.cabinet || m.goToLocation}`,
+          severity: exp ? 'critical' : 'warning',
+          module: 'material-inventory',
+        });
+      });
+
+    equipment
+      .filter(
+        (e) =>
+          isEquipmentMaintenanceDue(e, todayStr) ||
+          e.status === 'Awaiting Spares' ||
+          e.status === 'Under Observation'
+      )
+      .forEach((e) => {
+        list.push({
+          id: `att-eq-${e.id}`,
+          category: 'maintenance',
+          title: `${e.tagNumber} — ${e.name}`,
+          meta: e.nextMaintenanceDate
+            ? `${language === 'id' ? 'Jadwal Maintenance' : 'Maintenance Due'}: ${e.nextMaintenanceDate}`
+            : `${e.status} · ${e.area}`,
+          severity: e.status === 'Awaiting Spares' ? 'critical' : 'warning',
+          module: 'equipment',
+        });
+      });
+
+    labRecords
+      .filter((l) => l.status === 'Out of Spec')
+      .slice(0, 5)
+      .forEach((l) => {
+        list.push({
+          id: `att-lab-${l.id}`,
+          category: 'lab',
+          title: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}`,
+          meta: `Out of Spec${l.maxSpec !== undefined ? ` · Maks ${l.maxSpec}` : ''}`,
+          severity: 'warning',
+          module: 'lab-monitoring',
+        });
+      });
+
+    const severityRank = { critical: 0, warning: 1, info: 2 };
+    return list
+      .sort((a, b) => severityRank[a.severity] - severityRank[b.severity])
+      .slice(0, 8);
+  }, [activities, followUps, samplingPoints, materialInventory, equipment, labRecords, todayStr, language]);
+
+  // Recent Activities compact table
+  const recentActivities = useMemo(
+    () =>
+      [...activities]
+        .sort((a, b) => {
+          const cmp = b.activityDate.localeCompare(a.activityDate);
+          if (cmp !== 0) return cmp;
+          return (b.activityTime || '').localeCompare(a.activityTime || '');
+        })
+        .slice(0, 6),
+    [activities]
+  );
+
   const getSampleStatusBadge = (status: SampleReceivingStatus) => {
     switch (status) {
       case 'Pending Registration':
@@ -205,327 +311,705 @@ export const DashboardView: React.FC = () => {
     }
   };
 
-  // Priority issues (Critical follow-ups, out-of-spec lab tests, critical equipment, expired materials, urgent samples)
-  const priorityIssues = useMemo(() => {
-    const list: Array<{
-      id: string;
-      title: string;
-      source: string;
-      severity: 'Critical' | 'High';
-      description: string;
-      module: 'follow-up' | 'lab-monitoring' | 'equipment' | 'material-inventory' | 'sample-receiving';
-    }> = [];
+  const getPriorityBadge = (priority: string) => {
+    switch (priority) {
+      case 'Critical':
+        return 'bg-[#E05252]/10 text-[#E05252] border-[#E05252]/25';
+      case 'High':
+        return 'bg-[#E5A52B]/15 text-[#9f6812] dark:text-amber-300 border-[#E5A52B]/30';
+      case 'Medium':
+        return 'bg-[#3986D8]/10 text-[#3986D8] border-[#3986D8]/25';
+      default:
+        return 'bg-slate-100 dark:bg-slate-800 text-[#718096] dark:text-slate-300 border-[#E5EAF0] dark:border-slate-700';
+    }
+  };
 
-    followUps
-      .filter((f) => (f.priority === 'Critical' || f.status === 'Overdue') && f.status !== 'Completed')
-      .forEach((f) => {
-        list.push({
-          id: f.id,
-          title: f.title,
-          source: `Tindak Lanjut · PIC: ${f.pic}`,
-          severity: f.status === 'Overdue' ? 'Critical' : 'High',
-          description: f.findingDescription || f.requiredAction,
-          module: 'follow-up',
-        });
-      });
+  const getActivityStatusBadge = (status: string) => {
+    switch (status) {
+      case 'Completed':
+        return 'bg-[#16A085]/10 text-[#16A085] border-[#16A085]/25';
+      case 'In Progress':
+        return 'bg-[#3986D8]/10 text-[#3986D8] border-[#3986D8]/25';
+      case 'Scheduled':
+        return 'bg-[#E5A52B]/12 text-[#9f6812] dark:text-amber-300 border-[#E5A52B]/30';
+      default:
+        return 'bg-slate-100 dark:bg-slate-800 text-[#718096] dark:text-slate-300 border-[#E5EAF0] dark:border-slate-700';
+    }
+  };
 
-    labRecords
-      .filter((l) => l.status === 'Out of Spec')
-      .forEach((l) => {
-        list.push({
-          id: l.id,
-          title: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}`,
-          source: `Lab QC · Batas Maks: ${l.maxSpec}`,
-          severity: 'High',
-          description: l.remarks || 'Nilai uji fluida melampaui toleransi spesifikasi proses.',
-          module: 'lab-monitoring',
-        });
-      });
-
-    equipment
-      .filter((e) => e.status === 'Under Observation' || e.status === 'Awaiting Spares')
-      .forEach((e) => {
-        list.push({
-          id: e.id,
-          title: `${e.tagNumber}: ${e.name}`,
-          source: `Integritas Peralatan · ${e.status}`,
-          severity: 'Critical',
-          description: e.problemDescription,
-          module: 'equipment',
-        });
-      });
-
-    materialInventory
-      .filter((m) => isRecordExpired(m) || m.condition === 'Damaged' || m.condition === 'Leaking')
-      .forEach((m) => {
-        list.push({
-          id: m.id,
-          title: `${m.material} (#${m.docNo})`,
-          source: `Material · ${isRecordExpired(m) ? 'Expired' : m.condition}`,
-          severity: 'Critical',
-          description: m.expiryDate
-            ? `Kedaluwarsa: ${m.expiryDate} · Lokasi: ${m.cabinet || m.goToLocation}`
-            : `Kondisi: ${m.condition} · Lokasi: ${m.cabinet || m.goToLocation}`,
-          module: 'material-inventory',
-        });
-      });
-
-    sampleReceivings
-      .filter((s) => s.priority === 'Critical' && s.status !== 'Completed' && s.status !== 'Delivered')
-      .forEach((s) => {
-        list.push({
-          id: s.id,
-          title: `${s.registerNo}: ${s.samplingPoint}`,
-          source: `Sampel Register · ${s.status}`,
-          severity: 'High',
-          description: `Prioritas Critical dari ${s.originFacility} (${s.receivedDate}).`,
-          module: 'sample-receiving',
-        });
-      });
-
-    return list.slice(0, 6);
-  }, [followUps, labRecords, equipment, materialInventory, sampleReceivings]);
+  const getAttentionIcon = (category: string) => {
+    switch (category) {
+      case 'overdue':
+        return AlertTriangle;
+      case 'critical':
+        return AlertOctagon;
+      case 'approval':
+        return FileSignature;
+      case 'chemical':
+        return Boxes;
+      case 'maintenance':
+        return Wrench;
+      default:
+        return FlaskConical;
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner & Date Filter Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+      {/* Page Header & Date Filter */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {language === 'id' ? 'Ringkasan Eksekutif Operasi' : 'Operations Executive Overview'}
+          <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+            {language === 'id' ? 'Operations Overview' : 'Operations Overview'}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {language === 'id'
-              ? `Periode Aktif: ${dateRange.start} s/d ${dateRange.end} · Data tersinkronisasi langsung dari database lokal`
-              : `Active Period: ${dateRange.start} to ${dateRange.end} · Synchronized live with local records`}
+          <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
+            Manage Work. Monitor Progress. Improve Performance.{' '}
+            <span className="font-mono text-xs text-[#718096]/80">
+              · {dateRange.start} — {dateRange.end}
+            </span>
           </p>
         </div>
 
-        {/* Date Filter Segmented Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900">
-          {[
-            { id: 'today', labelId: 'Hari Ini', labelEn: 'Today' },
-            { id: 'week', labelId: 'Minggu Ini', labelEn: 'This Week' },
-            { id: 'month', labelId: 'Bulan Ini', labelEn: 'This Month' },
-            { id: 'custom', labelId: 'Rentang Kustom', labelEn: 'Custom Range' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setDateFilter(item.id as DateFilterType)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                dateFilter === item.id
-                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {language === 'id' ? item.labelId : item.labelEn}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C]">
+            {[
+              { id: 'today', labelId: 'Today', labelEn: 'Today' },
+              { id: 'week', labelId: 'This Week', labelEn: 'This Week' },
+              { id: 'month', labelId: 'This Month', labelEn: 'This Month' },
+              { id: 'custom', labelId: 'Custom', labelEn: 'Custom' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setDateFilter(item.id as DateFilterType)}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  dateFilter === item.id
+                    ? 'bg-[#10172A] text-white dark:bg-[#12B8A6] dark:text-white'
+                    : 'text-[#718096] hover:text-[#172033] dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {language === 'id' ? item.labelId : item.labelEn}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openQuickAdd('activity')}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0ea393] transition-colors whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{language === 'id' ? 'Log Activity' : 'Log Activity'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Custom Date Range Picker inputs when 'custom' is active */}
+      {/* Custom Date Range Controls */}
       {dateFilter === 'custom' && (
-        <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-xs">
-          <Calendar className="h-4 w-4 text-teal-500" />
-          <span className="font-medium text-slate-700 dark:text-slate-300">
-            {language === 'id' ? 'Pilih Rentang Tanggal:' : 'Select Range:'}
+        <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] text-xs">
+          <Calendar className="h-4 w-4 text-[#12B8A6]" />
+          <span className="font-medium text-[#172033] dark:text-slate-200">
+            {language === 'id' ? 'Rentang Tanggal:' : 'Date Range:'}
           </span>
           <input
             type="date"
             value={customStart}
             onChange={(e) => setCustomStart(e.target.value)}
-            className="rounded border border-slate-200 dark:border-slate-700 bg-transparent px-2.5 py-1 text-slate-900 dark:text-slate-100"
+            className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-2.5 py-1.5 text-[#172033] dark:text-slate-100 font-mono"
           />
-          <span className="text-slate-400">s/d</span>
+          <span className="text-[#718096]">—</span>
           <input
             type="date"
             value={customEnd}
             onChange={(e) => setCustomEnd(e.target.value)}
-            className="rounded border border-slate-200 dark:border-slate-700 bg-transparent px-2.5 py-1 text-slate-900 dark:text-slate-100"
+            className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-2.5 py-1.5 text-[#172033] dark:text-slate-100 font-mono"
           />
         </div>
       )}
 
-      {/* Workflow Testing Synchronized Status Banner (shown when activities & followUps are empty) */}
-      {totalActivities === 0 && openFollowUps === 0 && (
-        <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-4 text-slate-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="h-8 w-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center shrink-0 mt-0.5">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <div>
-                <h4 className="text-sm font-semibold text-white">
-                  {language === 'id'
-                    ? 'Alur Kerja (Workflow) Bersih: Daily Log ➔ Action Tracker ➔ Weekly Highlight'
-                    : 'Clean Workflow: Daily Log ➔ Action Tracker ➔ Weekly Highlight'}
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {language === 'id'
-                    ? 'Data aktivitas dan tindak lanjut saat ini kosong (0 entri). Seluruh modul telah sinkron: setiap kegiatan yang dicatat di Daily Log dapat dihubungkan ke Action Tracker, langsung tersusun di Weekly Highlight, dan metrik Dashboard ini akan terupdate real-time.'
-                    : 'Activity and follow-up stores are clean (0 entries). The modules are synchronized: activities recorded in Daily Log link to Action Tracker, populate Weekly Highlight, and update Dashboard KPIs in real time.'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => openQuickAdd('activity')}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm transition-colors"
-              >
-                + {language === 'id' ? 'Catat Aktivitas Pertama' : 'Log First Activity'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentModule('daily-log')}
-                className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-medium transition-colors"
-              >
-                {language === 'id' ? 'Ke Daily Log' : 'Go to Daily Log'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 6 KPI Cards Grid */}
+      {/* 6 Enterprise KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         <KPICard
-          title={language === 'id' ? 'Total Aktivitas' : 'Total Activities'}
+          title={language === 'id' ? 'Total Activities' : 'Total Activities'}
           value={totalActivities}
-          subtitle={language === 'id' ? 'Dalam periode dipilih' : 'In chosen range'}
+          subtitle={language === 'id' ? 'Dalam periode aktif' : 'In selected period'}
           icon={ClipboardList}
           tone="neutral"
           onClick={() => setCurrentModule('daily-log')}
         />
         <KPICard
-          title={language === 'id' ? 'Tugas Selesai' : 'Completed Tasks'}
-          value={completedTasks}
-          subtitle={
-            totalActivities > 0
-              ? `${Math.round((completedTasks / totalActivities) * 100)}% penyelesaian`
-              : '0%'
-          }
+          title={language === 'id' ? 'Completed Activities' : 'Completed Activities'}
+          value={completedActivities}
+          subtitle={`${completionPct}% ${language === 'id' ? 'tingkat selesai' : 'completion rate'}`}
           icon={CheckCircle2}
           tone="emerald"
           onClick={() => setCurrentModule('daily-log')}
         />
         <KPICard
-          title={language === 'id' ? 'Tugas Berjalan' : 'Ongoing Tasks'}
-          value={ongoingTasks}
-          subtitle={language === 'id' ? 'Progres aktif di lapangan' : 'Field active in progress'}
+          title={language === 'id' ? 'In Progress' : 'In Progress'}
+          value={inProgressActivities}
+          subtitle={language === 'id' ? 'Aktif / Terjadwal' : 'Active / Scheduled'}
           icon={Clock}
-          tone="teal"
+          tone="info"
           onClick={() => setCurrentModule('daily-log')}
         />
         <KPICard
-          title={language === 'id' ? 'Tindak Lanjut Terbuka' : 'Open Follow-ups'}
-          value={openFollowUps}
-          subtitle={language === 'id' ? 'Memerlukan koordinasi' : 'Requiring coordination'}
-          icon={TrendingUp}
-          tone="neutral"
-          onClick={() => setCurrentModule('follow-up')}
-        />
-        <KPICard
-          title={language === 'id' ? 'Tugas Terlambat' : 'Overdue Tasks'}
-          value={overdueTasks}
-          subtitle={language === 'id' ? 'Melewati batas waktu' : 'Passed due date'}
+          title={language === 'id' ? 'Overdue Actions' : 'Overdue Actions'}
+          value={overdueActions}
+          subtitle={language === 'id' ? 'Dihitung otomatis' : 'Auto-calculated'}
           icon={AlertTriangle}
-          tone={overdueTasks > 0 ? 'amber' : 'neutral'}
+          tone={overdueActions > 0 ? 'rose' : 'neutral'}
           onClick={() => setCurrentModule('follow-up')}
         />
         <KPICard
-          title={language === 'id' ? 'Isu Kritis' : 'Critical Issues'}
-          value={criticalIssues}
-          subtitle={language === 'id' ? 'Prioritas tinggi aktif' : 'High priority open'}
+          title={language === 'id' ? 'Critical Activities' : 'Critical Activities'}
+          value={criticalActivities}
+          subtitle={language === 'id' ? 'Prioritas Critical aktif' : 'Open critical priority'}
           icon={AlertOctagon}
-          tone={criticalIssues > 0 ? 'rose' : 'neutral'}
+          tone={criticalActivities > 0 ? 'amber' : 'neutral'}
+          onClick={() => setCurrentModule('daily-log')}
+        />
+        <KPICard
+          title={language === 'id' ? 'Open Actions' : 'Open Actions'}
+          value={openActions}
+          subtitle={language === 'id' ? 'Belum selesai / batal' : 'Pending completion'}
+          icon={ListChecks}
+          tone="teal"
           onClick={() => setCurrentModule('follow-up')}
         />
       </div>
 
-      {/* Quick Actions Row */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
-              {language === 'id' ? 'Aksi Cepat Operasi' : 'Quick Operational Actions'}
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {language === 'id' ? 'Pintas alur kerja harian' : 'Shortcut common workflows'}
-            </span>
+      {/* Empty Workflow Banner (Light/Dark safe) */}
+      {activities.length === 0 && followUps.length === 0 && (
+        <div className="rounded-xl border border-[#12B8A6]/30 bg-[#12B8A6]/[0.05] dark:bg-[#12B8A6]/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[14px] font-semibold text-[#172033] dark:text-white">
+              {language === 'id'
+                ? 'Mulai Pencatatan Operasional Harian'
+                : 'Start Recording Daily Operations'}
+            </h3>
+            <p className="text-xs text-[#718096] dark:text-slate-300 mt-0.5">
+              {language === 'id'
+                ? 'Seluruh KPI dan grafik di Dashboard ini terhubung langsung ke database aktual. Tambahkan aktivitas pertama atau action item untuk melihat tren operasional.'
+                : 'All KPIs and charts read directly from live records. Log your first activity or action item to see operational trends.'}
+            </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => openQuickAdd('activity')}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+              className="rounded-lg bg-[#12B8A6] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0ea393] transition-colors"
             >
-              <Plus className="h-3.5 w-3.5 text-teal-500" />
-              <span>{language === 'id' ? 'Catat Aktivitas' : 'Log Activity'}</span>
+              + {language === 'id' ? 'Catat Aktivitas' : 'Log Activity'}
             </button>
             <button
               type="button"
               onClick={() => openQuickAdd('followup')}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+              className="rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
-              <Plus className="h-3.5 w-3.5 text-teal-500" />
-              <span>{language === 'id' ? 'Tambah Tindak Lanjut' : 'New Action Item'}</span>
+              + Action Item
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Charts Row 1: Activity Trend by Date & Action Status Distribution */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5">
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              Activity Trend by Date
+            </h2>
+            <p className="text-xs text-[#718096] dark:text-slate-400">
+              {language === 'id'
+                ? 'Volume aktivitas harian dan penyelesaian dalam periode terpilih'
+                : 'Daily logged volume and completion count in the active period'}
+            </p>
+          </div>
+          <ActivityTrendChart activities={filteredActivities} language={language} />
+        </div>
+
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5">
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              Action Status Distribution
+            </h2>
+            <p className="text-xs text-[#718096] dark:text-slate-400">
+              {language === 'id'
+                ? 'Distribusi status tindak lanjut termasuk overdue otomatis'
+                : 'Action breakdown with automatic overdue calculation'}
+            </p>
+          </div>
+          <TaskStatusPie followUps={followUps} language={language} />
+        </div>
+      </div>
+
+      {/* Charts Row 2: Activity by Category, Priority Distribution, Department Performance */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5">
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              Activity Distribution by Category
+            </h2>
+            <p className="text-xs text-[#718096] dark:text-slate-400">
+              {language === 'id' ? 'Selesai vs berjalan per kategori' : 'Completed vs ongoing by category'}
+            </p>
+          </div>
+          <ActivityChart activities={filteredActivities} language={language} />
+        </div>
+
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5">
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              Priority Distribution
+            </h2>
+            <p className="text-xs text-[#718096] dark:text-slate-400">
+              {language === 'id'
+                ? 'Komposisi prioritas aktivitas & action aktif'
+                : 'Priority mix of activities & open actions'}
+            </p>
+          </div>
+          <PriorityDistributionChart
+            activities={filteredActivities}
+            followUps={followUps}
+            language={language}
+          />
+        </div>
+
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5">
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+              Department Performance
+            </h2>
+            <p className="text-xs text-[#718096] dark:text-slate-400">
+              {language === 'id'
+                ? 'Berdasarkan departemen / area pada catatan aktual'
+                : 'Grouped by actual department / area records'}
+            </p>
+          </div>
+          <DepartmentPerformanceChart
+            activities={filteredActivities}
+            followUps={followUps}
+            language={language}
+          />
+        </div>
+      </div>
+
+      {/* Attention Required + Recent Activities */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
+        {/* Attention Required (2 cols) */}
+        <div className="xl:col-span-2 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5EAF0] dark:border-slate-800">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+                Attention Required
+              </h2>
+              <p className="text-xs text-[#718096] dark:text-slate-400">
+                {language === 'id'
+                  ? 'Item mendesak lintas operasi, lab, material & aset'
+                  : 'Urgent items across actions, approvals, chemicals & assets'}
+              </p>
+            </div>
+            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#E05252]/10 text-[#E05252]">
+              {attentionItems.length}
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#E5EAF0] dark:divide-slate-800 flex-1">
+            {attentionItems.length === 0 ? (
+              <div className="px-5 py-10 text-center text-xs text-[#718096] dark:text-slate-400">
+                <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[#16A085]" />
+                <p className="font-medium text-[#172033] dark:text-slate-200">
+                  {language === 'id' ? 'Operasi dalam kondisi terkendali' : 'All operations on track'}
+                </p>
+                <p className="mt-0.5">
+                  {language === 'id'
+                    ? 'Tidak ada action overdue, approval tertunda, atau material kedaluwarsa.'
+                    : 'No overdue actions, pending approvals, or expired materials.'}
+                </p>
+              </div>
+            ) : (
+              attentionItems.map((item) => {
+                const Icon = getAttentionIcon(item.category);
+                const iconTone =
+                  item.severity === 'critical'
+                    ? 'text-[#E05252] bg-[#E05252]/10'
+                    : item.severity === 'info'
+                    ? 'text-[#3986D8] bg-[#3986D8]/10'
+                    : 'text-[#E5A52B] bg-[#E5A52B]/15';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setCurrentModule(item.module)}
+                    className="w-full flex items-start gap-3 px-5 py-3 text-left hover:bg-[#F5F7FA] dark:hover:bg-slate-800/50 transition-colors"
+                  >
+                    <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5 ${iconTone}`}>
+                      <Icon className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-medium text-[#172033] dark:text-slate-100 truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-[#718096] dark:text-slate-400 truncate mt-0.5">
+                        {item.meta}
+                      </p>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-300 dark:text-slate-600 shrink-0 mt-1.5" />
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Recent Activities Compact Table (3 cols) */}
+        <div className="xl:col-span-3 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5EAF0] dark:border-slate-800">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white">
+                Recent Activities
+              </h2>
+              <p className="text-xs text-[#718096] dark:text-slate-400">
+                {language === 'id'
+                  ? 'Aktivitas operasional terbaru dari Daily Work Log'
+                  : 'Latest operational records from Daily Work Log'}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => openQuickAdd('lab')}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+              onClick={() => setCurrentModule('daily-log')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#12B8A6] hover:underline whitespace-nowrap"
             >
-              <FlaskConical className="h-3.5 w-3.5 text-cyan-500" />
-              <span>{language === 'id' ? 'Uji Lab & BS&W' : 'Lab Test Entry'}</span>
+              <span>{language === 'id' ? 'View All' : 'View All'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setCurrentModule('weekly-highlight')}
-              className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 transition-colors shadow-sm ml-auto sm:ml-0"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>{language === 'id' ? 'Susun Highlight Mingguan' : 'Generate Highlight'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsResetConfirmOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-medium text-rose-400 transition-colors"
-              title={language === 'id' ? 'Kosongkan Seluruh Data Alur Kerja (Daily Log, Follow-up, Reports)' : 'Wipe all workflow test data'}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{language === 'id' ? 'Reset Alur Kerja' : 'Reset Workflow'}</span>
-            </button>
+          </div>
+
+          <div className="overflow-x-auto flex-1">
+            {recentActivities.length === 0 ? (
+              <div className="px-5 py-10 text-center text-xs text-[#718096] dark:text-slate-400">
+                <p>
+                  {language === 'id'
+                    ? 'Belum ada aktivitas yang tercatat.'
+                    : 'No activities logged yet.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openQuickAdd('activity')}
+                  className="mt-2 font-semibold text-[#12B8A6] hover:underline"
+                >
+                  + {language === 'id' ? 'Log First Activity' : 'Log First Activity'}
+                </button>
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA] dark:bg-slate-900/50 text-[11px] font-semibold uppercase tracking-wider text-[#718096]">
+                    <th className="py-2.5 px-4">Date</th>
+                    <th className="py-2.5 px-4">Activity</th>
+                    <th className="py-2.5 px-4 hidden sm:table-cell">Category</th>
+                    <th className="py-2.5 px-4">Priority</th>
+                    <th className="py-2.5 px-4 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5EAF0] dark:divide-slate-800 text-[13px]">
+                  {recentActivities.map((act) => (
+                    <tr
+                      key={act.id}
+                      onClick={() => setCurrentModule('daily-log')}
+                      className="cursor-pointer hover:bg-[#F5F7FA] dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="py-2.5 px-4 font-mono text-xs text-[#718096] whitespace-nowrap">
+                        {act.activityDate}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-[#172033] dark:text-slate-100 line-clamp-1">
+                          {act.title}
+                        </div>
+                        <div className="text-[11px] text-[#718096] truncate">
+                          {act.location}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 text-xs text-[#718096] hidden sm:table-cell whitespace-nowrap">
+                        {act.category}
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-medium ${getPriorityBadge(
+                            act.priority
+                          )}`}
+                        >
+                          {act.priority}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <span
+                          className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-medium ${getActivityStatusBadge(
+                            act.status
+                          )}`}
+                        >
+                          {act.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Reset Confirmation Modal */}
+      {/* Material Inventory & Sampel Register Status Section (Preserved) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Material & Logistics Status */}
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E5A52B]/15 text-[#9f6812] dark:text-amber-400">
+                <Boxes className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white leading-tight">
+                  {language === 'id' ? 'Status Material & Logistik' : 'Material & Logistics Status'}
+                </h2>
+                <p className="text-xs text-[#718096] dark:text-slate-400 font-mono">
+                  {materialStats.total} records · {materialStats.okPct}% condition OK
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentModule('material-inventory')}
+              className="text-xs font-semibold text-[#12B8A6] hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>{language === 'id' ? 'Open Logbook' : 'Open Logbook'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2.5">
+            <div className="rounded-lg bg-[#F5F7FA] dark:bg-slate-900/60 border border-[#E5EAF0] dark:border-slate-800 p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3986D8]">
+                Received
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-[#172033] dark:text-white">
+                {materialStats.received}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#F5F7FA] dark:bg-slate-900/60 border border-[#E5EAF0] dark:border-slate-800 p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#E5A52B]">
+                Delivered
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-[#172033] dark:text-white">
+                {materialStats.delivered}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#F5F7FA] dark:bg-slate-900/60 border border-[#E5EAF0] dark:border-slate-800 p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9f6812] dark:text-amber-400">
+                Warning
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-[#172033] dark:text-white">
+                {materialStats.warning}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#F5F7FA] dark:bg-slate-900/60 border border-[#E5EAF0] dark:border-slate-800 p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#E05252]">
+                Expired
+              </div>
+              <div className="mt-1 text-lg font-bold font-mono text-[#E05252]">
+                {materialStats.expired}
+              </div>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[#E5EAF0] dark:divide-slate-800">
+            {materialStats.highlights.length === 0 ? (
+              <div className="py-5 text-center text-xs text-[#718096]">
+                {language === 'id' ? 'Belum ada data material tercatat.' : 'No material records yet.'}
+              </div>
+            ) : (
+              materialStats.highlights.map((m) => {
+                const expired = isRecordExpired(m);
+                const warning = isRecordWarning(m);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setCurrentModule('material-inventory')}
+                    className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-[#F5F7FA] dark:hover:bg-slate-800/40 px-2 rounded-lg transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-[#718096]">
+                          #{m.docNo}
+                        </span>
+                        <span className="text-[13px] font-medium text-[#172033] dark:text-slate-100 truncate">
+                          {m.material}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#718096] truncate">
+                        {m.qty} {m.unit} · {m.fromLocation} → {m.goToLocation}
+                        {m.cabinet ? ` · ${m.cabinet}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {expired && (
+                        <span className="rounded bg-[#E05252]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#E05252]">
+                          EXPIRED
+                        </span>
+                      )}
+                      {!expired && warning && (
+                        <span className="rounded bg-[#E5A52B]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#9f6812] dark:text-amber-300">
+                          WARN
+                        </span>
+                      )}
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                          m.status === 'RECEIVED'
+                            ? 'border-[#3986D8]/25 bg-[#3986D8]/10 text-[#3986D8]'
+                            : 'border-[#E5A52B]/30 bg-[#E5A52B]/15 text-[#9f6812] dark:text-amber-300'
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Sampel Register Status */}
+        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#12B8A6]/12 text-[#12B8A6]">
+                <PackageCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#172033] dark:text-white leading-tight">
+                  {language === 'id' ? 'Status Sampel Register' : 'Sample Register Status'}
+                </h2>
+                <p className="text-xs text-[#718096] dark:text-slate-400 font-mono">
+                  {sampleStats.total} {language === 'id' ? 'sampel terdaftar' : 'registered samples'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentModule('sample-receiving')}
+              className="text-xs font-semibold text-[#12B8A6] hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>{language === 'id' ? 'Open Register' : 'Open Register'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {[
+              { label: 'Pending', count: sampleStats.pending, color: 'text-[#9f6812] dark:text-amber-300' },
+              { label: 'Registered', count: sampleStats.registered, color: 'text-[#3986D8]' },
+              { label: 'Analysis', count: sampleStats.inAnalysis, color: 'text-indigo-600 dark:text-indigo-300' },
+              { label: 'Completed', count: sampleStats.completed, color: 'text-[#16A085]' },
+              { label: 'Dispatched', count: sampleStats.dispatched, color: 'text-[#12B8A6]' },
+              { label: 'Delivered', count: sampleStats.delivered, color: 'text-orange-600 dark:text-orange-300' },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="rounded-lg bg-[#F5F7FA] dark:bg-slate-900/60 border border-[#E5EAF0] dark:border-slate-800 px-2 py-2 text-center"
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#718096] truncate">
+                  {s.label}
+                </div>
+                <div className={`mt-0.5 text-base font-bold font-mono ${s.color}`}>
+                  {s.count}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="divide-y divide-[#E5EAF0] dark:divide-slate-800">
+            {sampleStats.recent.length === 0 ? (
+              <div className="py-5 text-center text-xs text-[#718096]">
+                {language === 'id' ? 'Belum ada sampel yang diregister.' : 'No samples registered yet.'}
+              </div>
+            ) : (
+              sampleStats.recent.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setCurrentModule('sample-receiving')}
+                  className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-[#F5F7FA] dark:hover:bg-slate-800/40 px-2 rounded-lg transition-colors"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[11px] font-semibold text-[#12B8A6]">
+                        {s.registerNo}
+                      </span>
+                      <span className="text-[13px] font-medium text-[#172033] dark:text-slate-100 truncate">
+                        {s.samplingPoint}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#718096] truncate">
+                      {s.originFacility} · {s.receivedDate} {s.receivedTime}
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${getSampleStatusBadge(
+                      s.status
+                    )}`}
+                  >
+                    {s.status}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+          {sampleStats.rejected > 0 && (
+            <div className="text-xs font-medium text-[#E05252]">
+              {sampleStats.rejected} {language === 'id' ? 'sampel berstatus Rejected' : 'sample(s) marked Rejected'}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Subtle Workflow Reset Action */}
+      <div className="flex justify-end pt-1">
+        <button
+          type="button"
+          onClick={() => setIsResetConfirmOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-medium text-[#718096] hover:text-[#E05252] hover:border-[#E05252]/40 transition-colors"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>{language === 'id' ? 'Reset Workflow Data' : 'Reset Workflow Data'}</span>
+        </button>
+      </div>
+
+      {/* Reset Confirmation Modal (Light/Dark safe) */}
       {isResetConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="h-9 w-9 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10172A]/60 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-lg bg-[#E05252]/10 flex items-center justify-center shrink-0 text-[#E05252]">
                 <AlertOctagon className="h-5 w-5" />
               </div>
-              <h3 className="text-base font-bold text-white">
-                {language === 'id' ? 'Kosongkan Seluruh Alur Kerja?' : 'Reset All Workflow Data?'}
+              <h3 className="text-base font-bold text-[#172033] dark:text-white">
+                {language === 'id' ? 'Kosongkan Data Alur Kerja?' : 'Reset Workflow Data?'}
               </h3>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-[13px] text-[#718096] dark:text-slate-300 leading-relaxed">
               {language === 'id'
-                ? 'Tindakan ini akan mengosongkan seluruh Log Kerja Harian, Action Tracker, dan Weekly Highlight ke 0 entri untuk pengujian ulang alur kerja. Data sampel laboratorium dan peralatan tetap aman tersimpan.'
-                : 'This will wipe all Daily Work Logs, Action Tracker records, and Weekly Highlights to 0 entries for clean workflow testing. Laboratory and equipment records remain intact.'}
+                ? 'Tindakan ini akan mengosongkan seluruh Daily Work Log, Action Tracker, dan Weekly Highlight. Data laboratorium, Sampel Register, material, dan peralatan tetap aman tersimpan.'
+                : 'This will clear Daily Work Logs, Action Tracker items, and Weekly Highlights. Laboratory, Sample Register, material, and equipment records remain untouched.'}
             </p>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5EAF0] dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setIsResetConfirmOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-700"
+                className="px-3.5 py-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 text-xs font-medium text-[#172033] dark:text-slate-300 hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
               >
                 {language === 'id' ? 'Batal' : 'Cancel'}
               </button>
@@ -535,480 +1019,14 @@ export const DashboardView: React.FC = () => {
                   await clearAllWorkflowData();
                   setIsResetConfirmOpen(false);
                 }}
-                className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-sm"
+                className="px-4 py-1.5 rounded-lg bg-[#E05252] hover:bg-rose-700 text-xs font-semibold text-white"
               >
-                {language === 'id' ? 'Ya, Kosongkan Sekarang' : 'Yes, Reset Now'}
+                {language === 'id' ? 'Ya, Kosongkan' : 'Yes, Reset'}
               </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* Charts Section: Weekly Activity Breakdown & Task Status Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {language === 'id' ? 'Distribusi Aktivitas per Kategori Kerja' : 'Activity Volume by Work Category'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {language === 'id' ? 'Perbandingan kegiatan selesai vs berjalan' : 'Completed vs in-progress work breakdown'}
-              </p>
-            </div>
-          </div>
-          <ActivityChart activities={filteredActivities} language={language} />
-        </div>
-
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {language === 'id' ? 'Status Pelacakan Tindak Lanjut' : 'Follow-up Status Distribution'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {language === 'id' ? 'Porsi penyelesaian dan keterlambatan' : 'Completion & overdue ratio'}
-              </p>
-            </div>
-          </div>
-          <TaskStatusPie followUps={followUps} language={language} />
-        </div>
-      </div>
-
-      {/* Material Inventory & Sampel Register Status Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Material & Logistics Status Card */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400">
-                <Boxes className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {language === 'id' ? 'Status Material & Logistik' : 'Material & Logistics Status'}
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {materialStats.total} {language === 'id' ? 'record' : 'records'} · {materialStats.okPct}% {language === 'id' ? 'kondisi OK' : 'condition OK'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentModule('material-inventory')}
-              className="text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline flex items-center gap-1 shrink-0"
-            >
-              <span>{language === 'id' ? 'Lihat Logbook' : 'Open Logbook'}</span>
-              <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2.5">
-            <div className="rounded-lg border border-sky-200/70 dark:border-sky-500/20 bg-sky-50/70 dark:bg-sky-500/10 p-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
-                Received
-              </div>
-              <div className="mt-1 text-lg font-bold font-mono text-sky-700 dark:text-sky-300">
-                {materialStats.received}
-              </div>
-            </div>
-            <div className="rounded-lg border border-orange-200/70 dark:border-orange-500/20 bg-orange-50/70 dark:bg-orange-500/10 p-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">
-                Delivered
-              </div>
-              <div className="mt-1 text-lg font-bold font-mono text-orange-700 dark:text-orange-300">
-                {materialStats.delivered}
-              </div>
-            </div>
-            <div className="rounded-lg border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 p-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Warning
-              </div>
-              <div className="mt-1 text-lg font-bold font-mono text-amber-700 dark:text-amber-300">
-                {materialStats.warning}
-              </div>
-            </div>
-            <div className="rounded-lg border border-rose-200/70 dark:border-rose-500/20 bg-rose-50/70 dark:bg-rose-500/10 p-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
-                Expired
-              </div>
-              <div className="mt-1 text-lg font-bold font-mono text-rose-700 dark:text-rose-300">
-                {materialStats.expired}
-              </div>
-            </div>
-          </div>
-
-          {materialStats.total > 0 && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                <span>Received ({materialStats.receivedPct}%)</span>
-                <span>Delivered ({100 - materialStats.receivedPct}%)</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-orange-200 dark:bg-orange-500/30 overflow-hidden flex">
-                <div
-                  className="h-full bg-sky-500 transition-all"
-                  style={{ width: `${materialStats.receivedPct}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {materialStats.highlights.length === 0 ? (
-              <div className="py-5 text-center text-xs text-slate-400 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
-                <p>{language === 'id' ? 'Belum ada data material tercatat.' : 'No material inventory records yet.'}</p>
-                <button
-                  type="button"
-                  onClick={() => setCurrentModule('material-inventory')}
-                  className="mt-1.5 text-orange-600 dark:text-orange-400 hover:underline font-medium"
-                >
-                  + {language === 'id' ? 'Tambah Material' : 'Add Material'}
-                </button>
-              </div>
-            ) : (
-              materialStats.highlights.map((m) => {
-                const expired = isRecordExpired(m);
-                const warning = isRecordWarning(m);
-                return (
-                  <div
-                    key={m.id}
-                    onClick={() => setCurrentModule('material-inventory')}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 dark:border-slate-800/80 px-3 py-2 hover:bg-orange-50/40 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold text-slate-400">#{m.docNo}</span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {m.material}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {m.qty} {m.unit} · {m.fromLocation} → {m.goToLocation}
-                        {m.cabinet ? ` · ${m.cabinet}` : ''}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {expired && (
-                        <span className="rounded border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                          EXPIRED
-                        </span>
-                      )}
-                      {!expired && warning && (
-                        <span className="rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                          WARN
-                        </span>
-                      )}
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                          m.status === 'RECEIVED'
-                            ? 'border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                            : 'border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Sampel Register Status Card */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
-                <PackageCheck className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {language === 'id' ? 'Status Sampel Register' : 'Sampel Register Status'}
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {sampleStats.total} {language === 'id' ? 'sampel terdaftar' : 'registered samples'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentModule('sample-receiving')}
-              className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 shrink-0"
-            >
-              <span>{language === 'id' ? 'Lihat Register' : 'Open Register'}</span>
-              <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-            <div className="rounded-lg border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 truncate">
-                Pending
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-amber-700 dark:text-amber-300">
-                {sampleStats.pending}
-              </div>
-            </div>
-            <div className="rounded-lg border border-sky-200/70 dark:border-sky-500/20 bg-sky-50/70 dark:bg-sky-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 truncate">
-                Registered
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-sky-700 dark:text-sky-300">
-                {sampleStats.registered}
-              </div>
-            </div>
-            <div className="rounded-lg border border-indigo-200/70 dark:border-indigo-500/20 bg-indigo-50/70 dark:bg-indigo-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 truncate">
-                Analysis
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-indigo-700 dark:text-indigo-300">
-                {sampleStats.inAnalysis}
-              </div>
-            </div>
-            <div className="rounded-lg border border-emerald-200/70 dark:border-emerald-500/20 bg-emerald-50/70 dark:bg-emerald-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 truncate">
-                Completed
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-emerald-700 dark:text-emerald-300">
-                {sampleStats.completed}
-              </div>
-            </div>
-            <div className="rounded-lg border border-teal-200/70 dark:border-teal-500/20 bg-teal-50/70 dark:bg-teal-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 truncate">
-                Dispatched
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-teal-700 dark:text-teal-300">
-                {sampleStats.dispatched}
-              </div>
-            </div>
-            <div className="rounded-lg border border-orange-200/70 dark:border-orange-500/20 bg-orange-50/70 dark:bg-orange-500/10 px-2 py-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400 truncate">
-                Delivered
-              </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-orange-700 dark:text-orange-300">
-                {sampleStats.delivered}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {sampleStats.recent.length === 0 ? (
-              <div className="py-5 text-center text-xs text-slate-400 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
-                <p>{language === 'id' ? 'Belum ada sampel yang diregister.' : 'No samples registered yet.'}</p>
-                <button
-                  type="button"
-                  onClick={() => setCurrentModule('sample-receiving')}
-                  className="mt-1.5 text-teal-600 dark:text-teal-400 hover:underline font-medium"
-                >
-                  + {language === 'id' ? 'Register Sampel' : 'Register Sample'}
-                </button>
-              </div>
-            ) : (
-              sampleStats.recent.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => setCurrentModule('sample-receiving')}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 dark:border-slate-800/80 px-3 py-2 hover:bg-teal-50/40 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] font-bold text-teal-600 dark:text-teal-400">
-                        {s.registerNo}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {s.samplingPoint}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {s.originFacility} · {s.receivedDate} {s.receivedTime}
-                      {s.storageLocation ? ` · ${s.storageLocation}` : ''}
-                    </div>
-                  </div>
-                  <span
-                    className={`rounded border px-2 py-0.5 text-[10px] font-bold shrink-0 ${getSampleStatusBadge(
-                      s.status
-                    )}`}
-                  >
-                    {s.status}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-          {sampleStats.rejected > 0 && (
-            <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-              {sampleStats.rejected} {language === 'id' ? 'sampel berstatus Rejected' : 'sample(s) marked Rejected'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 3-Column Operational Workspaces: Today's Activities, Upcoming Deadlines, Priority Issues */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Column 1: Today's Activities */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-teal-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {language === 'id' ? 'Aktivitas Hari Ini' : "Today's Activities"}
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentModule('daily-log')}
-              className="text-xs text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1"
-            >
-              <span>{language === 'id' ? 'Lihat Semua' : 'View All'}</span>
-              <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            {todayActivities.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                <p>{language === 'id' ? 'Belum ada kegiatan tercatat hari ini.' : 'No activities logged today yet.'}</p>
-                <button
-                  type="button"
-                  onClick={() => openQuickAdd('activity')}
-                  className="mt-2 text-teal-500 hover:underline text-xs"
-                >
-                  + {language === 'id' ? 'Catat kegiatan sekarang' : 'Log activity now'}
-                </button>
-              </div>
-            ) : (
-              todayActivities.map((act) => (
-                <div
-                  key={act.id}
-                  onClick={() => setCurrentModule('daily-log')}
-                  className="rounded-lg border border-slate-100 dark:border-slate-800/80 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                    <span className="font-mono text-teal-600 dark:text-teal-400">{act.activityTime}</span>
-                    <span>{act.location}</span>
-                  </div>
-                  <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
-                    {act.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
-                    {act.workResults || act.description}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Column 2: Upcoming Deadlines & Outstanding Follow-ups */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-amber-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {language === 'id' ? 'Batas Waktu Terdekat' : 'Upcoming Deadlines'}
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentModule('follow-up')}
-              className="text-xs text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1"
-            >
-              <span>{language === 'id' ? 'Tracker' : 'Tracker'}</span>
-              <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            {upcomingDeadlines.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                {language === 'id' ? 'Tidak ada batas waktu kritis dalam waktu dekat.' : 'No immediate upcoming deadlines.'}
-              </div>
-            ) : (
-              upcomingDeadlines.map((fu) => (
-                <div
-                  key={fu.id}
-                  onClick={() => setCurrentModule('follow-up')}
-                  className="rounded-lg border border-slate-100 dark:border-slate-800/80 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="font-mono text-amber-600 dark:text-amber-400">
-                      Due: {fu.dueDate}
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      PIC: {fu.pic.split(' ')[0]}
-                    </span>
-                  </div>
-                  <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
-                    {fu.title}
-                  </h4>
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1.5 flex-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-teal-500 rounded-full"
-                        style={{ width: `${fu.progressPercentage}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                      {fu.progressPercentage}%
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Column 3: Priority Issues & Alerts */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <AlertOctagon className="h-4 w-4 text-rose-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {language === 'id' ? 'Isu Prioritas & Anomali' : 'Priority Anomalies & Alerts'}
-              </h3>
-            </div>
-            <span className="text-xs text-slate-400 font-mono">
-              ({priorityIssues.length})
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {priorityIssues.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                {language === 'id' ? 'Tidak ada anomali atau isu kritis terbuka.' : 'Zero critical issues or anomalies flagged.'}
-              </div>
-            ) : (
-              priorityIssues.map((issue) => (
-                <div
-                  key={`${issue.module}-${issue.id}`}
-                  onClick={() => setCurrentModule(issue.module)}
-                  className="rounded-lg border border-slate-100 dark:border-slate-800/80 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span
-                      className={`font-semibold ${
-                        issue.severity === 'Critical' ? 'text-rose-500' : 'text-amber-500'
-                      }`}
-                    >
-                      [{issue.severity.toUpperCase()}]
-                    </span>
-                    <span className="text-[10px] text-slate-400 truncate max-w-[150px]">
-                      {issue.source}
-                    </span>
-                  </div>
-                  <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
-                    {issue.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
-                    {issue.description}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   );
 };

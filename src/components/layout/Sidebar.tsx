@@ -1,21 +1,37 @@
-import React from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
-  LayoutDashboard,
-  ClipboardList,
-  CheckSquare,
-  FileText,
-  FlaskConical,
-  Wrench,
-  ShieldAlert,
-  Users,
-  Settings,
-  Flame,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Boxes,
-  PackageCheck,
+  Layers,
+  X,
 } from 'lucide-react';
 import { useApp, NavModule } from '../../context/AppContext';
+import {
+  isFollowUpOverdue,
+  isEquipmentMaintenanceDue,
+  getPendingLabApprovals,
+} from '../../utils/operations';
+import { isRecordExpired, isRecordWarning } from '../inventory/inventoryHelpers';
+import {
+  DEFAULT_ORGANIZATION_ID,
+  NAV_CONFIG_UPDATED_EVENT,
+  NavGroupId,
+  loadLocalTenantNavProfile,
+  resolveTenantNavigation,
+} from '../../config/navigationConfig';
+
+interface BadgeMeta {
+  count: number;
+  variant: 'danger' | 'warning' | 'info' | 'neutral';
+}
+
+interface CollapsedTooltipState {
+  label: string;
+  groupLabel: string;
+  badge?: number;
+  top: number;
+}
 
 export const Sidebar: React.FC = () => {
   const {
@@ -23,216 +39,483 @@ export const Sidebar: React.FC = () => {
     setCurrentModule,
     sidebarCollapsed,
     setSidebarCollapsed,
+    mobileSidebarOpen,
+    setMobileSidebarOpen,
     language,
     followUps,
     labRecords,
+    samplingPoints,
     activities,
     materialInventory,
     sampleReceivings,
+    equipment,
+    userProfile,
   } = useApp();
 
-  const overdueCount = followUps.filter((f) => f.status === 'Overdue').length;
-  const outOfSpecCount = labRecords.filter((l) => l.status === 'Out of Spec').length;
-  const totalActivitiesCount = activities.length;
-  const pendingSamplesCount = sampleReceivings.filter(
-    (s) => s.status === 'Pending Registration'
-  ).length;
-  const inventoryWarningCount = materialInventory.filter((m) => {
-    if (m.condition === 'Expired') return true;
-    if (m.expiryDate) {
-      const days = Math.ceil(
-        (new Date(`${m.expiryDate}T00:00:00`).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-      );
-      if (days <= 90) return true;
+  // Organization scope placeholder until server auth provides verified org ID
+  const organizationId = DEFAULT_ORGANIZATION_ID;
+  const groupStateStorageKey = `workhub_nav_collapsed_groups_${organizationId}`;
+
+  const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<NavGroupId, boolean>>>(
+    () => {
+      try {
+        const raw = localStorage.getItem(groupStateStorageKey);
+        return raw ? (JSON.parse(raw) as Partial<Record<NavGroupId, boolean>>) : {};
+      } catch {
+        return {};
+      }
     }
-    return false;
-  }).length;
+  );
 
-  interface NavItem {
-    id: NavModule;
-    labelId: string;
-    labelEn: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-    badgeVariant?: 'danger' | 'warning' | 'neutral';
-  }
+  const [hoveredTooltip, setHoveredTooltip] = useState<CollapsedTooltipState | null>(null);
 
-  const navItems: NavItem[] = [
-    {
-      id: 'dashboard',
-      labelId: 'Dashboard',
-      labelEn: 'Dashboard',
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'daily-log',
-      labelId: 'Log Kerja Harian',
-      labelEn: 'Daily Work Log',
-      icon: ClipboardList,
-      badge: totalActivitiesCount,
-      badgeVariant: 'neutral',
-    },
-    {
-      id: 'follow-up',
-      labelId: 'Pelacak Tindak Lanjut',
-      labelEn: 'Action Tracker',
-      icon: CheckSquare,
-      badge: overdueCount > 0 ? overdueCount : undefined,
-      badgeVariant: 'danger',
-    },
-    {
-      id: 'weekly-highlight',
-      labelId: 'Sorotan Mingguan',
-      labelEn: 'Weekly Highlight',
-      icon: FileText,
-    },
-    {
-      id: 'lab-monitoring',
-      labelId: 'Lab & Monitoring',
-      labelEn: 'Lab & Monitoring',
-      icon: FlaskConical,
-      badge: outOfSpecCount > 0 ? outOfSpecCount : undefined,
-      badgeVariant: 'warning',
-    },
-    {
-      id: 'sample-receiving',
-      labelId: 'Sampel Register',
-      labelEn: 'Sampel Register',
-      icon: PackageCheck,
-      badge: pendingSamplesCount > 0 ? pendingSamplesCount : sampleReceivings.length || undefined,
-      badgeVariant: pendingSamplesCount > 0 ? 'warning' : 'neutral',
-    },
-    {
-      id: 'material-inventory',
-      labelId: 'Inventori & Logistik',
-      labelEn: 'Material & Logistics',
-      icon: Boxes,
-      badge: inventoryWarningCount > 0 ? inventoryWarningCount : materialInventory.length || undefined,
-      badgeVariant: inventoryWarningCount > 0 ? 'warning' : 'neutral',
-    },
-    {
-      id: 'equipment',
-      labelId: 'Peralatan & Servis',
-      labelEn: 'Equipment & Maint',
-      icon: Wrench,
-    },
-    {
-      id: 'hse',
-      labelId: 'Observasi HSE',
-      labelEn: 'HSE & Safety',
-      icon: ShieldAlert,
-    },
-    {
-      id: 'meetings',
-      labelId: 'Rapat & Keputusan',
-      labelEn: 'Meetings & MoM',
-      icon: Users,
-    },
-    {
-      id: 'settings',
-      labelId: 'Pengaturan & Backup',
-      labelEn: 'Settings & Backup',
-      icon: Settings,
-    },
-  ];
+  useEffect(() => {
+    try {
+      localStorage.setItem(groupStateStorageKey, JSON.stringify(collapsedGroups));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [collapsedGroups, groupStateStorageKey]);
 
-  return (
-    <aside
-      className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 transition-all duration-300 ease-in-out ${
-        sidebarCollapsed ? 'w-16' : 'w-64'
-      }`}
-    >
-      {/* Brand logo zone */}
-      <div className="flex h-16 items-center justify-between px-4 border-b border-slate-800">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/10 border border-teal-500/30 text-teal-400">
-            <Flame className="h-5 w-5 fill-teal-400/20" />
-          </div>
-          {!sidebarCollapsed && (
-            <div className="flex flex-col">
-              <span className="font-bold text-base tracking-tight text-white whitespace-nowrap">
-                WorkHub
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-teal-400 font-semibold whitespace-nowrap">
-                Aplik Sumas Arifin
-              </span>
+  // Clear floating tooltip whenever sidebar expands or drawer opens
+  useEffect(() => {
+    if (!sidebarCollapsed) {
+      setHoveredTooltip(null);
+    }
+  }, [sidebarCollapsed]);
+
+  const [navConfigVersion, setNavConfigVersion] = useState(0);
+
+  useEffect(() => {
+    const handleNavConfigUpdate = () => setNavConfigVersion((v) => v + 1);
+    window.addEventListener(NAV_CONFIG_UPDATED_EVENT, handleNavConfigUpdate);
+    return () => window.removeEventListener(NAV_CONFIG_UPDATED_EVENT, handleNavConfigUpdate);
+  }, []);
+
+  const tenantNavProfile = useMemo(
+    () => loadLocalTenantNavProfile(organizationId),
+    [organizationId, navConfigVersion]
+  );
+
+  const navGroups = useMemo(
+    () =>
+      resolveTenantNavigation({
+        language,
+        organizationId,
+        tenantProfile: tenantNavProfile,
+        includeFoundations: true,
+      }),
+    [language, organizationId, tenantNavProfile]
+  );
+
+  // Automatically ensure the group containing the active module is expanded when navigating
+  useEffect(() => {
+    const activeGroup = navGroups.find((g) =>
+      g.items.some((item) => item.route === currentModule)
+    );
+    if (activeGroup) {
+      setCollapsedGroups((prev) =>
+        prev[activeGroup.id] ? { ...prev, [activeGroup.id]: false } : prev
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentModule]);
+
+  const badgesByRoute = useMemo<Partial<Record<NavModule, BadgeMeta>>>(() => {
+    const overdueCount = followUps.filter((f) => isFollowUpOverdue(f)).length;
+    const outOfSpecCount = labRecords.filter((l) => l.status === 'Out of Spec').length;
+    const pendingApprovalCount = getPendingLabApprovals(samplingPoints).length;
+    const labBadgeCount = outOfSpecCount + pendingApprovalCount;
+    const pendingSamplesCount = sampleReceivings.filter(
+      (s) => s.status === 'Pending Registration'
+    ).length;
+    const inventoryAlertCount = materialInventory.filter(
+      (m) => isRecordExpired(m) || isRecordWarning(m)
+    ).length;
+    const hasExpiredMaterial = materialInventory.some((m) => isRecordExpired(m));
+    const equipmentDueCount = equipment.filter((e) => isEquipmentMaintenanceDue(e)).length;
+
+    return {
+      'daily-log':
+        activities.length > 0
+          ? { count: activities.length, variant: 'neutral' }
+          : undefined,
+      'follow-up':
+        overdueCount > 0 ? { count: overdueCount, variant: 'danger' } : undefined,
+      'lab-monitoring':
+        labBadgeCount > 0
+          ? { count: labBadgeCount, variant: outOfSpecCount > 0 ? 'warning' : 'info' }
+          : undefined,
+      'sample-receiving':
+        pendingSamplesCount > 0
+          ? { count: pendingSamplesCount, variant: 'warning' }
+          : undefined,
+      'material-inventory':
+        inventoryAlertCount > 0
+          ? {
+              count: inventoryAlertCount,
+              variant: hasExpiredMaterial ? 'danger' : 'warning',
+            }
+          : undefined,
+      equipment:
+        equipmentDueCount > 0
+          ? { count: equipmentDueCount, variant: 'warning' }
+          : undefined,
+    };
+  }, [
+    activities.length,
+    equipment,
+    followUps,
+    labRecords,
+    materialInventory,
+    sampleReceivings,
+    samplingPoints,
+  ]);
+
+  const toggleGroup = (groupId: NavGroupId) => {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  };
+
+  const handleSelectRoute = (route: NavModule) => {
+    setCurrentModule(route);
+    setMobileSidebarOpen(false);
+    setHoveredTooltip(null);
+  };
+
+  const userInitials = userProfile?.name
+    ? userProfile.name
+        .split(' ')
+        .map((w) => w[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join('')
+        .toUpperCase()
+    : 'WH';
+
+  const getBadgeClasses = (variant: BadgeMeta['variant'], isActive: boolean) => {
+    if (isActive) {
+      return 'bg-white/20 text-white font-semibold';
+    }
+    switch (variant) {
+      case 'danger':
+        return 'bg-[#E05252] text-white font-semibold';
+      case 'warning':
+        return 'bg-[#E5A52B]/25 text-amber-200 font-semibold';
+      case 'info':
+        return 'bg-[#3986D8]/25 text-sky-200 font-semibold';
+      default:
+        return 'bg-white/[0.10] text-slate-200 font-medium';
+    }
+  };
+
+  const renderSidebarBody = (isMobileDrawer: boolean) => {
+    const collapsed = isMobileDrawer ? false : sidebarCollapsed;
+
+    return (
+      <div className="flex h-full flex-col bg-[#0E1629] text-slate-100 border-r border-white/[0.06]">
+        {/* Brand Zone */}
+        <div
+          className={`flex h-16 shrink-0 items-center border-b border-white/[0.07] ${
+            collapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => handleSelectRoute('dashboard')}
+            className={`flex items-center gap-2.5 overflow-hidden text-left ${
+              collapsed ? 'justify-center' : 'min-w-0'
+            }`}
+            title={collapsed ? 'WorkHub — Enterprise Operations Platform' : undefined}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#12B8A6]/15 border border-[#12B8A6]/35 text-[#21C7B7]">
+              <Layers className="h-5 w-5" />
             </div>
+            {!collapsed && (
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-[15px] tracking-tight text-white leading-tight whitespace-nowrap">
+                  WorkHub
+                </span>
+                <span className="text-[10px] text-slate-400 truncate leading-tight">
+                  Enterprise Operations Platform
+                </span>
+              </div>
+            )}
+          </button>
+
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(false)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+              aria-label="Close Navigation"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : (
+            !collapsed && (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(true)}
+                className="hidden md:flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+                title={language === 'id' ? 'Ciutkan Sidebar' : 'Collapse Sidebar'}
+                aria-label="Collapse Sidebar"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            )
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="hidden md:flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          title={sidebarCollapsed ? 'Perluas Sidebar' : 'Ciutkan Sidebar'}
-          aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-        >
-          {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-        </button>
-      </div>
 
-      {/* Navigation List */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
-        {navItems.map((item) => {
-          const isActive = currentModule === item.id;
-          const IconComponent = item.icon;
-          return (
+        {/* Expand button when desktop rail is collapsed */}
+        {collapsed && !isMobileDrawer && (
+          <div className="hidden md:flex justify-center pt-2 pb-1">
             <button
-              key={item.id}
               type="button"
-              onClick={() => setCurrentModule(item.id)}
-              className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition-all ${
-                isActive
-                  ? 'bg-teal-500/15 text-teal-300 border-l-2 border-teal-400 font-semibold'
-                  : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'
-              }`}
-              title={sidebarCollapsed ? (language === 'id' ? item.labelId : item.labelEn) : undefined}
+              onClick={() => setSidebarCollapsed(false)}
+              className="flex h-7 w-10 items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+              title={language === 'id' ? 'Perluas Sidebar' : 'Expand Sidebar'}
+              aria-label="Expand Sidebar"
             >
-              <IconComponent
-                className={`h-4 w-4 shrink-0 transition-colors ${
-                  isActive ? 'text-teal-400' : 'text-slate-400 group-hover:text-slate-200'
-                }`}
-              />
-
-              {!sidebarCollapsed && (
-                <div className="flex flex-1 items-center justify-between truncate">
-                  <span className="truncate">
-                    {language === 'id' ? item.labelId : item.labelEn}
-                  </span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-mono tabular-nums ${
-                        item.badgeVariant === 'danger'
-                          ? 'bg-rose-500/20 text-rose-300 font-bold'
-                          : item.badgeVariant === 'warning'
-                          ? 'bg-amber-500/20 text-amber-300 font-semibold'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
-              )}
+              <ChevronRight className="h-4 w-4" />
             </button>
-          );
-        })}
-      </nav>
-
-      {/* Bottom status badge / field badge */}
-      {!sidebarCollapsed && (
-        <div className="p-3 border-t border-slate-800">
-          <div className="rounded-lg bg-slate-950/60 p-2.5 border border-slate-800/80">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-              <span>Database Lokal</span>
-              <span className="font-mono text-teal-400 text-[10px]">IndexedDB Active</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className="truncate">Tersimpan Otomatis di Browser</span>
-            </div>
           </div>
+        )}
+
+        {/* Configuration-Driven Grouped Navigation */}
+        <nav
+          aria-label="Primary Navigation"
+          className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-3.5 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.22)_transparent]"
+        >
+          {navGroups.map((group, groupIdx) => {
+            const isGroupCollapsed = !collapsed && Boolean(collapsedGroups[group.id]);
+            const groupBadgeTotal = group.items.reduce(
+              (sum, it) => sum + (badgesByRoute[it.route]?.count ?? 0),
+              0
+            );
+
+            return (
+              <div
+                key={group.id}
+                className={
+                  collapsed && groupIdx > 0
+                    ? 'pt-2.5 border-t border-white/[0.06] space-y-1'
+                    : 'space-y-1'
+                }
+              >
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={!isGroupCollapsed}
+                    className="group flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left transition-colors hover:bg-white/[0.04]"
+                  >
+                    <span className="truncate text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400/80 group-hover:text-slate-200">
+                      {group.label}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {isGroupCollapsed && groupBadgeTotal > 0 && (
+                        <span className="rounded bg-white/[0.10] px-1.5 py-0.5 text-[9px] font-mono tabular-nums text-slate-200">
+                          {groupBadgeTotal}
+                        </span>
+                      )}
+                      {isGroupCollapsed ? (
+                        <ChevronRight className="h-3 w-3 text-slate-500 group-hover:text-slate-300" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3 text-slate-500 group-hover:text-slate-300" />
+                      )}
+                    </span>
+                  </button>
+                )}
+
+                {!isGroupCollapsed && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const isActive = currentModule === item.route;
+                      const IconComponent = item.icon;
+                      const badge = badgesByRoute[item.route];
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectRoute(item.route)}
+                          aria-current={isActive ? 'page' : undefined}
+                          title={
+                            !collapsed
+                              ? item.isImplemented
+                                ? item.label
+                                : `${item.label} (${language === 'id' ? 'Fondasi' : 'Foundation'})`
+                              : undefined
+                          }
+                          onMouseEnter={(e) => {
+                            if (!collapsed) return;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHoveredTooltip({
+                              label: item.isImplemented
+                                ? item.label
+                                : `${item.label} · ${language === 'id' ? 'Fondasi' : 'Foundation'}`,
+                              groupLabel: group.label,
+                              badge: badge?.count,
+                              top: rect.top + rect.height / 2,
+                            });
+                          }}
+                          onMouseLeave={() => {
+                            if (collapsed) setHoveredTooltip(null);
+                          }}
+                          onFocus={(e) => {
+                            if (!collapsed) return;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHoveredTooltip({
+                              label: item.isImplemented
+                                ? item.label
+                                : `${item.label} · ${language === 'id' ? 'Fondasi' : 'Foundation'}`,
+                              groupLabel: group.label,
+                              badge: badge?.count,
+                              top: rect.top + rect.height / 2,
+                            });
+                          }}
+                          onBlur={() => {
+                            if (collapsed) setHoveredTooltip(null);
+                          }}
+                          className={`group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
+                            collapsed ? 'justify-center px-0' : ''
+                          } ${
+                            isActive
+                              ? 'bg-[#0F766E] text-white shadow-xs ring-1 ring-inset ring-[#14B8A6]/35'
+                              : 'text-slate-300/90 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          <IconComponent
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isActive
+                                ? 'text-white'
+                                : 'text-slate-400 group-hover:text-slate-100'
+                            }`}
+                          />
+
+                          {!collapsed ? (
+                            <div className="flex flex-1 items-center justify-between min-w-0 gap-2">
+                              <span className="truncate">{item.label}</span>
+                              {badge && badge.count > 0 && (
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums leading-none shrink-0 ${getBadgeClasses(
+                                    badge.variant,
+                                    isActive
+                                  )}`}
+                                >
+                                  {badge.count > 99 ? '99+' : badge.count}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            badge &&
+                            badge.count > 0 && (
+                              <span
+                                className={`absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full ${
+                                  badge.variant === 'danger'
+                                    ? 'bg-[#E05252]'
+                                    : badge.variant === 'warning'
+                                    ? 'bg-[#E5A52B]'
+                                    : badge.variant === 'info'
+                                    ? 'bg-[#3986D8]'
+                                    : 'bg-slate-400'
+                                }`}
+                              />
+                            )
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Footer: Logged-in User Profile & Settings */}
+        <div className="shrink-0 border-t border-white/[0.07] p-2.5">
+          <button
+            type="button"
+            onClick={() => handleSelectRoute('settings')}
+            className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-white/[0.06] ${
+              collapsed ? 'justify-center' : ''
+            }`}
+            title={
+              collapsed
+                ? `${userProfile?.name || 'WorkHub User'} · Settings & Backup`
+                : undefined
+            }
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#12B8A6]/20 border border-[#12B8A6]/35 text-[#21C7B7] text-xs font-bold font-mono">
+              {userInitials}
+            </div>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-white">
+                  {userProfile?.name || 'Aplik Sumas Arifin'}
+                </div>
+                <div className="truncate text-[11px] text-slate-400">
+                  {userProfile?.facility || userProfile?.title || 'Operations'}
+                </div>
+              </div>
+            )}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      {/* Desktop Fixed Sidebar */}
+      <aside
+        className={`hidden md:block fixed inset-y-0 left-0 z-40 transition-all duration-300 ease-in-out ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-64'
+        }`}
+      >
+        {renderSidebarBody(false)}
+      </aside>
+
+      {/* Non-clipped Floating Tooltip for Collapsed Desktop Sidebar */}
+      {sidebarCollapsed && hoveredTooltip && (
+        <div
+          className="hidden md:flex fixed left-[76px] z-50 -translate-y-1/2 pointer-events-none items-center gap-2 rounded-lg border border-white/10 bg-[#0E1629] px-3 py-1.5 text-xs text-white shadow-xl whitespace-nowrap"
+          style={{ top: hoveredTooltip.top }}
+          role="tooltip"
+        >
+          <div className="flex flex-col">
+            <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 leading-tight">
+              {hoveredTooltip.groupLabel}
+            </span>
+            <span className="font-semibold text-[12px] leading-snug">
+              {hoveredTooltip.label}
+            </span>
+          </div>
+          {hoveredTooltip.badge !== undefined && hoveredTooltip.badge > 0 && (
+            <span className="rounded bg-[#0F766E] px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
+              {hoveredTooltip.badge}
+            </span>
+          )}
         </div>
       )}
-    </aside>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#0E1629]/65 backdrop-blur-[2px]"
+            onClick={() => setMobileSidebarOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl">
+            {renderSidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };
