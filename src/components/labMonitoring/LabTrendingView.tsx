@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -18,7 +18,9 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Check,
+  X,
   AlertTriangle,
   Filter,
   Edit2,
@@ -101,25 +103,242 @@ function computeAxisDomain(
   return [minVal >= 0 && lower < 0 ? 0 : lower, upper];
 }
 
-export const LabTrendingView: React.FC = () => {
-  const { samplingPoints, labRecords, labTemplates } = useApp();
+interface MultiSelectDropdownProps {
+  label: string;
+  placeholder: string;
+  searchPlaceholder: string;
+  emptyText: string;
+  options: string[];
+  selected: string[];
+  onToggle: (value: string) => void;
+  onSelectAll: () => void;
+  onClear: () => void;
+  colorByOption?: (value: string, selectedIdx: number) => string | undefined;
+}
 
-  // Build unified, deduplicated analyzed rows from database
+const CompactMultiSelect: React.FC<MultiSelectDropdownProps> = ({
+  label,
+  placeholder,
+  searchPlaceholder,
+  emptyText,
+  options,
+  selected,
+  onToggle,
+  onSelectAll,
+  onClear,
+  colorByOption,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((opt) => opt.toLowerCase().includes(q));
+  }, [options, query]);
+
+  const summaryText =
+    selected.length === 0
+      ? placeholder
+      : selected.length === 1
+      ? selected[0]
+      : `${selected.length} dipilih · ${selected.slice(0, 2).join(', ')}${
+          selected.length > 2 ? ` +${selected.length - 2}` : ''
+        }`;
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <div className="flex items-center justify-between mb-1">
+        <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+          {label}
+        </label>
+        <span className="text-[10px] font-medium text-slate-400">
+          {selected.length}/{options.length} terdaftar
+        </span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        title={selected.join(', ') || placeholder}
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs text-left transition-colors ${
+          open
+            ? 'border-teal-500 ring-2 ring-teal-500/15 bg-white dark:bg-slate-900'
+            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
+        }`}
+      >
+        <span
+          className={`truncate ${
+            selected.length === 0
+              ? 'text-slate-400'
+              : 'text-slate-900 dark:text-slate-100 font-medium'
+          }`}
+        >
+          {summaryText}
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          {selected.length > 0 && (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={`Kosongkan ${label}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onClear();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onClear();
+                }
+              }}
+              className="rounded p-0.5 text-slate-400 hover:text-rose-500 hover:bg-slate-200/70 dark:hover:bg-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </span>
+          )}
+          <ChevronDown
+            className={`h-4 w-4 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </div>
+      </button>
+
+      {open && (
+        <div className="absolute z-40 mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg overflow-hidden">
+          <div className="p-2 border-b border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] px-0.5">
+              <span className="text-slate-400">{filtered.length} opsi</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onSelectAll}
+                  className="font-semibold text-teal-600 dark:text-teal-400 hover:underline"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={onClear}
+                  className="font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:underline"
+                >
+                  Kosongkan
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                {emptyText}
+              </div>
+            ) : (
+              filtered.map((item) => {
+                const idx = selected.indexOf(item);
+                const checked = idx >= 0;
+                const swatch = checked && colorByOption ? colorByOption(item, idx) : undefined;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => onToggle(item)}
+                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors ${
+                      checked
+                        ? 'bg-teal-500/10 text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        checked
+                          ? swatch
+                            ? 'border-transparent text-white'
+                            : 'border-transparent bg-teal-600 text-white'
+                          : 'border-slate-300 dark:border-slate-600'
+                      }`}
+                      style={swatch ? { backgroundColor: swatch } : undefined}
+                    >
+                      {checked && <Check className="h-3 w-3" />}
+                    </span>
+                    <span className="truncate">{item}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const LabTrendingView: React.FC = () => {
+  const { samplingPoints, labTemplates } = useApp();
+
+  // Only include registered samplingPoints records (exclude orphaned unlinked legacy labRecords)
   const allTrendRows = useMemo(
-    () => buildUnifiedTrendRows(samplingPoints, labRecords),
-    [samplingPoints, labRecords]
+    () => buildUnifiedTrendRows(samplingPoints, []),
+    [samplingPoints]
   );
 
-  // Unique options derived from actual DB data
+  // Unique registered Sampling Points & Parameters derived strictly from registered records
+  const registeredPointNames = useMemo(() => {
+    const s = new Set<string>();
+    labTemplates.forEach((tpl) => {
+      if (tpl.samplingPoint?.trim()) s.add(tpl.samplingPoint.trim().toLowerCase());
+    });
+    samplingPoints.forEach((sp) => {
+      if (sp.samplingPoint?.trim()) s.add(sp.samplingPoint.trim().toLowerCase());
+    });
+    return s;
+  }, [labTemplates, samplingPoints]);
+
   const allSamplingPoints = useMemo(() => {
     const s = new Set<string>();
-    allTrendRows.forEach((r) => s.add(r.samplingPoint));
+    allTrendRows.forEach((r) => {
+      if (registeredPointNames.has(r.samplingPoint.trim().toLowerCase())) {
+        s.add(r.samplingPoint);
+      }
+    });
     return Array.from(s).sort((a, b) => a.localeCompare(b));
-  }, [allTrendRows]);
+  }, [allTrendRows, registeredPointNames]);
 
   const allParameters = useMemo(() => {
     const s = new Set<string>();
-    allTrendRows.forEach((r) => s.add(r.parameterName));
+    allTrendRows.forEach((r) => {
+      if (r.parameterName?.trim()) s.add(r.parameterName);
+    });
     return Array.from(s).sort((a, b) => a.localeCompare(b));
   }, [allTrendRows]);
 
@@ -152,11 +371,9 @@ export const LabTrendingView: React.FC = () => {
   // Multi-select Filter states
   const [selectedSamplingPoints, setSelectedSamplingPoints] = useState<string[]>([]);
   const [hasInitializedPoints, setHasInitializedPoints] = useState<boolean>(false);
-  const [pointSearch, setPointSearch] = useState<string>('');
 
   const [selectedParameters, setSelectedParameters] = useState<string[]>([]);
   const [hasInitializedParams, setHasInitializedParams] = useState<boolean>(false);
-  const [paramSearch, setParamSearch] = useState<string>('');
 
   const [startDate, setStartDate] = useState<string>(dbDateBounds.min);
   const [endDate, setEndDate] = useState<string>(dbDateBounds.max);
@@ -172,7 +389,7 @@ export const LabTrendingView: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
-  // Initialize default parameter (1 preferred) & sampling points once when data loads
+  // Initialize default parameter & sampling point once registered data loads
   useEffect(() => {
     if (!hasInitializedParams && allParameters.length > 0) {
       const preferred =
@@ -198,6 +415,21 @@ export const LabTrendingView: React.FC = () => {
       setHasInitializedPoints(true);
     }
   }, [hasInitializedPoints, allSamplingPoints, allParameters, allTrendRows]);
+
+  // Keep selections valid if records are deleted
+  useEffect(() => {
+    setSelectedParameters((prev) => {
+      const next = prev.filter((p) => allParameters.includes(p));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [allParameters]);
+
+  useEffect(() => {
+    setSelectedSamplingPoints((prev) => {
+      const next = prev.filter((sp) => allSamplingPoints.includes(sp));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [allSamplingPoints]);
 
   useEffect(() => {
     if (!hasInitializedDates && allTrendRows.length > 0) {
@@ -841,17 +1073,6 @@ export const LabTrendingView: React.FC = () => {
     );
   };
 
-  const visibleSamplingPointOptions = useMemo(() => {
-    if (!pointSearch.trim()) return allSamplingPoints;
-    const q = pointSearch.toLowerCase();
-    return allSamplingPoints.filter((sp) => sp.toLowerCase().includes(q));
-  }, [allSamplingPoints, pointSearch]);
-
-  const visibleParameterOptions = useMemo(() => {
-    if (!paramSearch.trim()) return allParameters;
-    const q = paramSearch.toLowerCase();
-    return allParameters.filter((p) => p.toLowerCase().includes(q));
-  }, [allParameters, paramSearch]);
 
   const chartTitleSamplingPoints =
     selectedSamplingPoints.length === 0
@@ -1072,169 +1293,44 @@ export const LabTrendingView: React.FC = () => {
           )}
         </div>
 
-        {/* Multi-select Parameter Analisis */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Parameter Analisis ({selectedParameters.length} dipilih):
-              </span>
-              <span className="rounded bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
-                {selectedParameters.length === 1
-                  ? '1 Parameter Dipilih'
-                  : selectedParameters.length > 1
-                  ? `Multi-Parameter (${selectedParameters.length} Parameter)`
-                  : 'Pilih minimal 1 Parameter'}
-              </span>
-            </div>
+        {/* Compact Multi-select Dropdowns: Parameter Analisis & Sampling Point */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <CompactMultiSelect
+            label="Parameter Analisis"
+            placeholder="Pilih parameter analisis..."
+            searchPlaceholder="Cari parameter..."
+            emptyText="Belum ada parameter analisis terdaftar."
+            options={allParameters}
+            selected={selectedParameters}
+            onToggle={toggleParameter}
+            onSelectAll={() => {
+              setSelectedParameters(allParameters);
+              setCurrentPage(1);
+            }}
+            onClear={() => {
+              setSelectedParameters([]);
+              setCurrentPage(1);
+            }}
+          />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={paramSearch}
-                onChange={(e) => setParamSearch(e.target.value)}
-                placeholder="Filter nama parameter..."
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-200 focus:border-teal-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedParameters(allParameters);
-                  setCurrentPage(1);
-                }}
-                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Pilih Semua
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedParameters([]);
-                  setCurrentPage(1);
-                }}
-                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Kosongkan
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
-            {visibleParameterOptions.length === 0 ? (
-              <span className="text-[11px] text-slate-400 italic">
-                Belum ada parameter analisis tersimpan.
-              </span>
-            ) : (
-              visibleParameterOptions.map((param) => {
-                const checked = selectedParameters.includes(param);
-                return (
-                  <button
-                    key={param}
-                    type="button"
-                    onClick={() => toggleParameter(param)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-all ${
-                      checked
-                        ? 'border-cyan-500/60 bg-cyan-500/10 text-slate-900 dark:text-white font-semibold shadow-2xs'
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 hover:border-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
-                        checked
-                          ? 'border-transparent bg-cyan-600 text-white'
-                          : 'border-slate-300 dark:border-slate-600'
-                      }`}
-                    >
-                      {checked && <Check className="h-2.5 w-2.5" />}
-                    </span>
-                    <span>{param}</span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Multi-select Sampling Points */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Sampling Point ({selectedSamplingPoints.length} dipilih):
-              </span>
-              <span className="rounded bg-teal-500/10 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
-                {selectedSamplingPoints.length === 1
-                  ? 'Mode Grafik Khusus 1 Sampling Point'
-                  : selectedSamplingPoints.length > 1
-                  ? `Mode Grafik Perbandingan (${selectedSamplingPoints.length} Point)`
-                  : 'Pilih minimal 1 Sampling Point'}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={pointSearch}
-                onChange={(e) => setPointSearch(e.target.value)}
-                placeholder="Filter nama sampling point..."
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-200 focus:border-teal-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedSamplingPoints(allSamplingPoints);
-                  setCurrentPage(1);
-                }}
-                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Pilih Semua
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedSamplingPoints([]);
-                  setCurrentPage(1);
-                }}
-                className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Kosongkan
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
-            {visibleSamplingPointOptions.map((sp) => {
-              const checked = selectedSamplingPoints.includes(sp);
-              const colorIdx = selectedSamplingPoints.indexOf(sp);
-              const chipColor =
-                checked && colorIdx >= 0
-                  ? SERIES_COLORS[colorIdx % SERIES_COLORS.length]
-                  : undefined;
-
-              return (
-                <button
-                  key={sp}
-                  type="button"
-                  onClick={() => toggleSamplingPoint(sp)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-all ${
-                    checked
-                      ? 'border-teal-500/50 bg-teal-500/10 text-slate-900 dark:text-white font-semibold shadow-2xs'
-                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 hover:border-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
-                      checked ? 'border-transparent text-white' : 'border-slate-300 dark:border-slate-600'
-                    }`}
-                    style={chipColor ? { backgroundColor: chipColor } : undefined}
-                  >
-                    {checked && <Check className="h-2.5 w-2.5" />}
-                  </span>
-                  <span>{sp}</span>
-                </button>
-              );
-            })}
-          </div>
+          <CompactMultiSelect
+            label="Sampling Point"
+            placeholder="Pilih sampling point..."
+            searchPlaceholder="Cari sampling point..."
+            emptyText="Belum ada sampling point terdaftar."
+            options={allSamplingPoints}
+            selected={selectedSamplingPoints}
+            onToggle={toggleSamplingPoint}
+            onSelectAll={() => {
+              setSelectedSamplingPoints(allSamplingPoints);
+              setCurrentPage(1);
+            }}
+            onClear={() => {
+              setSelectedSamplingPoints([]);
+              setCurrentPage(1);
+            }}
+            colorByOption={(_, idx) => SERIES_COLORS[idx % SERIES_COLORS.length]}
+          />
         </div>
       </div>
 

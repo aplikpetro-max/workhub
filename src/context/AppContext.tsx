@@ -461,21 +461,65 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         });
       });
 
-      // 4. Out of spec lab results
-      const outOfSpec = labList.filter((l) => l.status === 'Out of Spec');
-      outOfSpec.forEach((l) => {
+      // 4. Out of spec lab results (prefer samplingPoints so each sampling point is cleanly grouped with Min/Max)
+      const coveredOosPointIds = new Set<string>();
+      const formatSpecLimit = (minSpec?: number, maxSpec?: number) => {
+        const parts: string[] = [];
+        if (minSpec !== undefined && !Number.isNaN(minSpec)) parts.push(`Min: ${minSpec}`);
+        if (maxSpec !== undefined && !Number.isNaN(maxSpec)) parts.push(`Maks: ${maxSpec}`);
+        return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+      };
+
+      const oosPoints = [...pointList]
+        .filter((sp) => sp.overallStatus === 'Out of Spec')
+        .sort((a, b) => (b.sampleDate || '').localeCompare(a.sampleDate || ''));
+
+      oosPoints.forEach((sp) => {
+        coveredOosPointIds.add(sp.id);
+        const failedParams = sp.parameters
+          .filter((param) => param.status === 'Out of Spec')
+          .map(
+            (param) =>
+              `${param.name}: ${param.value}${param.unit ? ` ${param.unit}` : ''}${formatSpecLimit(
+                param.minSpec,
+                param.maxSpec
+              )}`
+          )
+          .join(', ');
+
         items.push({
-          id: `notif-lab-${l.id}`,
-          type: 'warning',
-          title: language === 'id' ? 'Hasil Lab Out of Spec' : 'Lab Result Out of Spec',
-          message: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}${
-            l.maxSpec !== undefined ? ` (Maks: ${l.maxSpec})` : ''
+          id: `notif-oos-sp-${sp.id}`,
+          type: 'critical',
+          title:
+            language === 'id'
+              ? `Out-of-Spec: ${sp.samplingPoint}`
+              : `Out-of-Spec: ${sp.samplingPoint}`,
+          message: `${sp.sampleDate} · ${sp.sampleId || sp.id}${
+            failedParams ? ` — ${failedParams}` : ''
           }`,
           targetModule: 'lab-monitoring',
-          timestamp: l.createdAt,
+          timestamp: sp.updatedAt || sp.createdAt,
           read: false,
         });
       });
+
+      // Include any standalone legacy labRecords not linked to a samplingPoint
+      labList
+        .filter((l) => l.status === 'Out of Spec' && (!l.samplingPointId || !coveredOosPointIds.has(l.samplingPointId)))
+        .forEach((l) => {
+          items.push({
+            id: `notif-lab-${l.id}`,
+            type: 'warning',
+            title: language === 'id' ? 'Hasil Lab Out of Spec' : 'Lab Result Out of Spec',
+            message: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}${formatSpecLimit(
+              l.minSpec,
+              l.maxSpec
+            )}`,
+            targetModule: 'lab-monitoring',
+            timestamp: l.createdAt,
+            read: false,
+          });
+        });
 
       // 5. Expired Chemical Materials
       invList

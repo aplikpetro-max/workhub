@@ -3,7 +3,6 @@ import {
   FlaskConical,
   Briefcase,
   TrendingUp,
-  AlertTriangle,
   Sparkles,
   Camera,
   FileText,
@@ -49,11 +48,6 @@ export const LabMonitoringView: React.FC = () => {
     });
     return { daily, additional };
   }, [samplingPoints]);
-
-  const outOfSpecPoints = useMemo(
-    () => samplingPoints.filter((p) => p.overallStatus === 'Out of Spec'),
-    [samplingPoints]
-  );
 
   const handleModeSwitch = (mode: LabModuleMode) => {
     setActiveMode(mode);
@@ -211,33 +205,6 @@ export const LabMonitoringView: React.FC = () => {
         </div>
       </div>
 
-      {/* Out of Spec Alert Banner */}
-      {activeMode !== 'trending' && outOfSpecPoints.length > 0 && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/20 p-3.5 text-xs">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-rose-700 dark:text-rose-300">
-                Peringatan Parameter Out-of-Spec ({outOfSpecPoints.length} Titik Sampling):
-              </span>
-              <ul className="mt-1 list-disc pl-4 space-y-0.5 text-slate-600 dark:text-slate-400">
-                {outOfSpecPoints.slice(0, 4).map((p) => (
-                  <li key={p.id}>
-                    <strong>{p.samplingPoint}</strong> ({p.sampleDate} · {p.sampleId || p.id}) —{' '}
-                    {p.parameters
-                      .filter((param) => param.status === 'Out of Spec')
-                      .map(
-                        (param) =>
-                          `${param.name}: ${param.value} ${param.unit} (Maks: ${param.maxSpec ?? '-'})`
-                      )
-                      .join(', ')}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* TAB 1: INPUT DATA */}
       {activeMode === 'input-data' && (

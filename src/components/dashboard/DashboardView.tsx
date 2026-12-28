@@ -259,15 +259,50 @@ export const DashboardView: React.FC = () => {
         });
       });
 
+    const formatSpecLimit = (minSpec?: number, maxSpec?: number) => {
+      const parts: string[] = [];
+      if (minSpec !== undefined && !Number.isNaN(minSpec)) parts.push(`Min ${minSpec}`);
+      if (maxSpec !== undefined && !Number.isNaN(maxSpec)) parts.push(`Maks ${maxSpec}`);
+      return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+    };
+
+    const coveredOosPointIds = new Set<string>();
+    [...samplingPoints]
+      .filter((sp) => sp.overallStatus === 'Out of Spec')
+      .sort((a, b) => (b.sampleDate || '').localeCompare(a.sampleDate || ''))
+      .slice(0, 6)
+      .forEach((sp) => {
+        coveredOosPointIds.add(sp.id);
+        const failedSummary = sp.parameters
+          .filter((param) => param.status === 'Out of Spec')
+          .map(
+            (param) =>
+              `${param.name}: ${param.value}${param.unit ? ` ${param.unit}` : ''}${formatSpecLimit(
+                param.minSpec,
+                param.maxSpec
+              )}`
+          )
+          .join(', ');
+
+        list.push({
+          id: `att-oos-${sp.id}`,
+          category: 'lab',
+          title: `${sp.samplingPoint} (${sp.sampleId || sp.id})`,
+          meta: `Out of Spec · ${sp.sampleDate}${failedSummary ? ` · ${failedSummary}` : ''}`,
+          severity: 'critical',
+          module: 'lab-monitoring',
+        });
+      });
+
     labRecords
-      .filter((l) => l.status === 'Out of Spec')
-      .slice(0, 5)
+      .filter((l) => l.status === 'Out of Spec' && (!l.samplingPointId || !coveredOosPointIds.has(l.samplingPointId)))
+      .slice(0, 3)
       .forEach((l) => {
         list.push({
           id: `att-lab-${l.id}`,
           category: 'lab',
           title: `${l.wellOrUnit}: ${l.parameterName} ${l.value} ${l.unit}`,
-          meta: `Out of Spec${l.maxSpec !== undefined ? ` · Maks ${l.maxSpec}` : ''}`,
+          meta: `Out of Spec${formatSpecLimit(l.minSpec, l.maxSpec)}`,
           severity: 'warning',
           module: 'lab-monitoring',
         });
@@ -276,7 +311,7 @@ export const DashboardView: React.FC = () => {
     const severityRank = { critical: 0, warning: 1, info: 2 };
     return list
       .sort((a, b) => severityRank[a.severity] - severityRank[b.severity])
-      .slice(0, 8);
+      .slice(0, 10);
   }, [activities, followUps, samplingPoints, materialInventory, equipment, labRecords, todayStr, language]);
 
   // Recent Activities compact table
