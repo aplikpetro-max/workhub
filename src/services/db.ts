@@ -41,6 +41,11 @@ import {
   FormTemplateRecord,
   WorkflowTemplateRecord,
   DashboardLayoutRecord,
+  CustomKpiDefinition,
+  CustomReportTemplate,
+  AnalyticsFilterPresetRecord,
+  ScheduledReportRecord,
+  ReportExecutionHistoryRecord,
 } from '../types';
 import {
   defaultUserProfile,
@@ -55,7 +60,7 @@ import {
 } from './sampleData';
 
 const DB_NAME = 'WorkHub_DB';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -275,6 +280,31 @@ export async function getDB(): Promise<IDBPDatabase> {
           const s = db.createObjectStore('dashboardLayouts', { keyPath: 'id' });
           s.createIndex('by-org', 'organizationId');
           s.createIndex('by-role', 'roleProfile');
+        }
+        // WorkHub_DB v10 — Advanced Analytics & Reporting Engine (strictly additive)
+        if (!db.objectStoreNames.contains('analyticsKpis')) {
+          const s = db.createObjectStore('analyticsKpis', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-source', 'dataSource');
+        }
+        if (!db.objectStoreNames.contains('analyticsReportTemplates')) {
+          const s = db.createObjectStore('analyticsReportTemplates', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-source', 'dataSource');
+        }
+        if (!db.objectStoreNames.contains('analyticsFilterPresets')) {
+          const s = db.createObjectStore('analyticsFilterPresets', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+        }
+        if (!db.objectStoreNames.contains('analyticsSchedules')) {
+          const s = db.createObjectStore('analyticsSchedules', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-status', 'active');
+        }
+        if (!db.objectStoreNames.contains('analyticsHistory')) {
+          const s = db.createObjectStore('analyticsHistory', { keyPath: 'id' });
+          s.createIndex('by-org', 'organizationId');
+          s.createIndex('by-executed-at', 'executedAt');
         }
       },
     });
@@ -1145,6 +1175,52 @@ export const getAllDashboardLayouts = async (orgId?: string) =>
 export const saveDashboardLayout = async (r: DashboardLayoutRecord) => (await getDB()).put('dashboardLayouts', r);
 export const deleteDashboardLayout = async (id: string) => (await getDB()).delete('dashboardLayouts', id);
 
+// ============================================================
+// WORKHUB_DB v10 CRUD HELPERS (ANALYTICS & REPORTING ENGINE)
+// ============================================================
+export const getAllAnalyticsKpis = async (orgId?: string) =>
+  (await getOrgScopedList<CustomKpiDefinition>('analyticsKpis', orgId)).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+export const saveAnalyticsKpi = async (r: CustomKpiDefinition) => (await getDB()).put('analyticsKpis', r);
+export const deleteAnalyticsKpi = async (id: string) => (await getDB()).delete('analyticsKpis', id);
+
+export const getAllAnalyticsReportTemplates = async (orgId?: string) =>
+  (await getOrgScopedList<CustomReportTemplate>('analyticsReportTemplates', orgId)).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+export const saveAnalyticsReportTemplate = async (r: CustomReportTemplate) =>
+  (await getDB()).put('analyticsReportTemplates', r);
+export const deleteAnalyticsReportTemplate = async (id: string) =>
+  (await getDB()).delete('analyticsReportTemplates', id);
+
+export const getAllAnalyticsFilterPresets = async (orgId?: string) =>
+  (await getOrgScopedList<AnalyticsFilterPresetRecord>('analyticsFilterPresets', orgId)).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+export const saveAnalyticsFilterPreset = async (r: AnalyticsFilterPresetRecord) =>
+  (await getDB()).put('analyticsFilterPresets', r);
+export const deleteAnalyticsFilterPreset = async (id: string) =>
+  (await getDB()).delete('analyticsFilterPresets', id);
+
+export const getAllAnalyticsSchedules = async (orgId?: string) =>
+  (await getOrgScopedList<ScheduledReportRecord>('analyticsSchedules', orgId)).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+export const saveAnalyticsSchedule = async (r: ScheduledReportRecord) =>
+  (await getDB()).put('analyticsSchedules', r);
+export const deleteAnalyticsSchedule = async (id: string) =>
+  (await getDB()).delete('analyticsSchedules', id);
+
+export const getAllAnalyticsHistory = async (orgId?: string) =>
+  (await getOrgScopedList<ReportExecutionHistoryRecord>('analyticsHistory', orgId)).sort((a, b) =>
+    b.executedAt.localeCompare(a.executedAt)
+  );
+export const saveAnalyticsHistory = async (r: ReportExecutionHistoryRecord) =>
+  (await getDB()).put('analyticsHistory', r);
+export const deleteAnalyticsHistory = async (id: string) =>
+  (await getDB()).delete('analyticsHistory', id);
+
 // EXPORT / IMPORT DATABASE (BACKUP & RESTORE)
 export async function exportDatabaseBackup(): Promise<string> {
   const db = await getDB();
@@ -1189,6 +1265,11 @@ export async function exportDatabaseBackup(): Promise<string> {
     formTemplates,
     workflowTemplates,
     dashboardLayouts,
+    analyticsKpis,
+    analyticsReportTemplates,
+    analyticsFilterPresets,
+    analyticsSchedules,
+    analyticsHistory,
   ] = await Promise.all([
     db.getAll('activities'),
     db.getAll('followUps'),
@@ -1230,11 +1311,16 @@ export async function exportDatabaseBackup(): Promise<string> {
     db.getAll('formTemplates'),
     db.getAll('workflowTemplates'),
     db.getAll('dashboardLayouts'),
+    db.getAll('analyticsKpis'),
+    db.getAll('analyticsReportTemplates'),
+    db.getAll('analyticsFilterPresets'),
+    db.getAll('analyticsSchedules'),
+    db.getAll('analyticsHistory'),
   ]);
 
   const backupObject = {
     appName: 'WorkHub',
-    version: '2.7.0',
+    version: '2.8.0',
     schemaVersion: DB_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
@@ -1278,6 +1364,11 @@ export async function exportDatabaseBackup(): Promise<string> {
       formTemplates,
       workflowTemplates,
       dashboardLayouts,
+      analyticsKpis,
+      analyticsReportTemplates,
+      analyticsFilterPresets,
+      analyticsSchedules,
+      analyticsHistory,
     },
   };
 
@@ -1334,6 +1425,11 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
         'formTemplates',
         'workflowTemplates',
         'dashboardLayouts',
+        'analyticsKpis',
+        'analyticsReportTemplates',
+        'analyticsFilterPresets',
+        'analyticsSchedules',
+        'analyticsHistory',
       ],
       'readwrite'
     );
@@ -1380,6 +1476,11 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
       tx.objectStore('formTemplates').clear(),
       tx.objectStore('workflowTemplates').clear(),
       tx.objectStore('dashboardLayouts').clear(),
+      tx.objectStore('analyticsKpis').clear(),
+      tx.objectStore('analyticsReportTemplates').clear(),
+      tx.objectStore('analyticsFilterPresets').clear(),
+      tx.objectStore('analyticsSchedules').clear(),
+      tx.objectStore('analyticsHistory').clear(),
     ]);
 
     if (Array.isArray(parsed.data.activities)) {
@@ -1474,6 +1575,11 @@ export async function importDatabaseBackup(jsonString: string): Promise<{ succes
       'formTemplates',
       'workflowTemplates',
       'dashboardLayouts',
+      'analyticsKpis',
+      'analyticsReportTemplates',
+      'analyticsFilterPresets',
+      'analyticsSchedules',
+      'analyticsHistory',
     ] as const;
     for (const storeName of v9Stores) {
       if (Array.isArray(parsed.data[storeName])) {

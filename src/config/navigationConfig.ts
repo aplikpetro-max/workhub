@@ -465,8 +465,8 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     moduleId: 'analytics_reports',
     visible: true,
     order: 20,
-    isImplemented: false,
-    implementationStatus: 'foundation',
+    isImplemented: true,
+    implementationStatus: 'production',
   },
 
   // 2. WORK MANAGEMENT (4)

@@ -817,7 +817,12 @@ export type LimsAuditEntityType =
   | 'custom_role'
   | 'form_template'
   | 'workflow_template'
-  | 'dashboard_layout';
+  | 'dashboard_layout'
+  | 'analytics_kpi'
+  | 'analytics_report_template'
+  | 'analytics_filter_preset'
+  | 'analytics_schedule'
+  | 'analytics_export';
 
 export interface LimsAuditLogEntry {
   id: string;
@@ -1819,4 +1824,220 @@ export interface DashboardLayoutRecord {
   widgets: DashboardWidgetDef[];
   updatedBy: string;
   updatedAt: string;
+}
+
+// ============================================================
+// ADVANCED ANALYTICS & REPORTING ENGINE (v10)
+// ============================================================
+export type AnalyticsDatePreset =
+  | 'today'
+  | 'yesterday'
+  | 'this_week'
+  | 'last_week'
+  | 'this_month'
+  | 'last_month'
+  | 'this_quarter'
+  | 'this_year'
+  | 'custom';
+
+export type AnalyticsTatDefinition =
+  | 'collection_to_receipt'
+  | 'receipt_to_analysis'
+  | 'analysis_to_approval'
+  | 'receipt_to_approval'
+  | 'end_to_end';
+
+export interface AnalyticsFilterState {
+  organizationId: string;
+  siteId: string; // 'ALL' or site code/name
+  department: string; // 'ALL' or dept name
+  businessUnit: string; // 'ALL' or wellOrUnit/area
+  datePreset: AnalyticsDatePreset;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  timezone: string;
+  activityCategory: string; // 'ALL' or WorkCategory
+  sampleType: string; // 'ALL' or SampleType
+  testParameter: string; // 'ALL' or param name
+  equipmentId: string; // 'ALL' or EquipmentRecord.id
+  status: string; // 'ALL' or status
+  priority: string; // 'ALL' or priority
+}
+
+export interface AnalyticsFilterPresetRecord {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  filters: AnalyticsFilterState;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AnalyticsDataSourceKey =
+  | 'activities'
+  | 'followUps'
+  | 'sampleReceivings'
+  | 'testRequests'
+  | 'samplingPoints'
+  | 'analyticalResults'
+  | 'qcSamples'
+  | 'qcBatches'
+  | 'coaDocuments'
+  | 'equipment'
+  | 'materialInventory'
+  | 'reagentConsumptions'
+  | 'deviations'
+  | 'qmsAudits'
+  | 'controlledDocuments'
+  | 'hse'
+  | 'meetings'
+  | 'operationalLogsheets'
+  | 'samplingSchedules';
+
+export type CustomKpiAggregation =
+  | 'COUNT'
+  | 'SUM'
+  | 'AVERAGE'
+  | 'MIN'
+  | 'MAX'
+  | 'MEDIAN'
+  | 'PERCENTAGE'
+  | 'RATIO'
+  | 'FORMULA';
+
+export interface AnalyticsFieldCondition {
+  id: string;
+  field: string;
+  operator: 'eq' | 'neq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte';
+  value: string;
+}
+
+export interface CustomKpiDefinition {
+  id: string;
+  organizationId: string;
+  siteId?: string;
+  name: string;
+  description: string;
+  dataSource: AnalyticsDataSourceKey;
+  dataField: string;
+  secondaryDataField?: string;
+  aggregation: CustomKpiAggregation;
+  /** Safe arithmetic expression using allowlisted variable names (e.g. (a / b) * 100) */
+  formula?: string;
+  filters: AnalyticsFieldCondition[];
+  groupBy?: string;
+  unit: string;
+  decimalPrecision: number;
+  targetValue?: number;
+  warningThreshold?: number;
+  criticalThreshold?: number;
+  reportingPeriod: AnalyticsDatePreset;
+  visualization: 'number' | 'progress' | 'trend' | 'badge';
+  allowedRoles: string[];
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReportTemplateType =
+  | 'tabular'
+  | 'summary'
+  | 'trend'
+  | 'comparative'
+  | 'pivot'
+  | 'kpi';
+
+export type ReportExportFormat = 'PDF' | 'Excel' | 'CSV';
+
+export interface ReportBrandingConfig {
+  organizationLogoDataUrl?: string;
+  companyName: string;
+  reportTitle: string;
+  headerText: string;
+  footerText: string;
+  confidentialityLabel: 'Public' | 'Internal' | 'Confidential' | 'Restricted';
+  preparedBy: string;
+  reviewedBy: string;
+  includePageNumbers: boolean;
+  includeTimestamp: boolean;
+}
+
+export interface CustomReportTemplate {
+  id: string;
+  organizationId: string;
+  siteId?: string;
+  name: string;
+  description?: string;
+  reportType: ReportTemplateType;
+  dataSource: AnalyticsDataSourceKey;
+  columns: string[];
+  filters: AnalyticsFieldCondition[];
+  groupBy?: string;
+  secondaryGroupBy?: string;
+  sortBy?: string;
+  sortDirection: 'asc' | 'desc';
+  aggregation: 'COUNT' | 'SUM' | 'AVERAGE' | 'MIN' | 'MAX' | 'MEDIAN';
+  aggregationField?: string;
+  chartType: 'none' | 'bar' | 'line' | 'pie' | 'area';
+  branding: ReportBrandingConfig;
+  allowedRoles: string[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReportScheduleFrequency =
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'annual'
+  | 'custom';
+
+export interface ScheduledReportRecord {
+  id: string;
+  organizationId: string;
+  siteId: string;
+  name: string;
+  reportTemplateId: string;
+  reportTemplateName: string;
+  reportingPeriod: AnalyticsDatePreset;
+  frequency: ReportScheduleFrequency;
+  customCronOrDays?: string;
+  timezone: string;
+  recipients: string[];
+  format: ReportExportFormat;
+  deliveryMethod: 'Download Only (Local)' | 'Email (Requires Backend SMTP)' | 'Webhook (Requires Backend)';
+  active: boolean;
+  lastRunAt?: string;
+  nextRunAt: string;
+  lastStatus?: 'Completed' | 'Failed' | 'Pending Infrastructure';
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReportExecutionHistoryRecord {
+  id: string;
+  organizationId: string;
+  siteId?: string;
+  reportName: string;
+  templateId?: string;
+  scheduleId?: string;
+  dataSource: string;
+  format: ReportExportFormat;
+  rowCount: number;
+  trigger: 'Manual Export' | 'Schedule Run (Manual)' | 'Scheduled Job';
+  status: 'Completed' | 'Failed' | 'Pending Backend';
+  deliveryStatus: 'Downloaded Locally' | 'Skipped (No SMTP Backend)' | 'Failed';
+  errorMessage?: string;
+  retryCount: number;
+  filterSummary: string;
+  sourceSummary: string;
+  checksum: string;
+  executedBy: string;
+  executedAt: string;
 }

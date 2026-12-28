@@ -40,6 +40,11 @@ import {
   FormTemplateRecord,
   WorkflowTemplateRecord,
   DashboardLayoutRecord,
+  CustomKpiDefinition,
+  CustomReportTemplate,
+  AnalyticsFilterPresetRecord,
+  ScheduledReportRecord,
+  ReportExecutionHistoryRecord,
 } from '../types';
 import { DEFAULT_ORGANIZATION_ID } from '../config/navigationConfig';
 import * as dbService from '../services/db';
@@ -158,6 +163,11 @@ interface AppContextType {
   formTemplates: FormTemplateRecord[];
   workflowTemplates: WorkflowTemplateRecord[];
   dashboardLayouts: DashboardLayoutRecord[];
+  analyticsKpis: CustomKpiDefinition[];
+  analyticsReportTemplates: CustomReportTemplate[];
+  analyticsFilterPresets: AnalyticsFilterPresetRecord[];
+  analyticsSchedules: ScheduledReportRecord[];
+  analyticsHistory: ReportExecutionHistoryRecord[];
   userProfile: UserProfile;
   notifications: NotificationItem[];
   markNotificationAsRead: (id: string) => void;
@@ -259,6 +269,16 @@ interface AppContextType {
   deleteWorkflowTemplate: (id: string) => Promise<void>;
   saveDashboardLayout: (r: DashboardLayoutRecord) => Promise<void>;
   deleteDashboardLayout: (id: string) => Promise<void>;
+  saveAnalyticsKpi: (r: CustomKpiDefinition) => Promise<void>;
+  deleteAnalyticsKpi: (id: string) => Promise<void>;
+  saveAnalyticsReportTemplate: (r: CustomReportTemplate) => Promise<void>;
+  deleteAnalyticsReportTemplate: (id: string) => Promise<void>;
+  saveAnalyticsFilterPreset: (r: AnalyticsFilterPresetRecord) => Promise<void>;
+  deleteAnalyticsFilterPreset: (id: string) => Promise<void>;
+  saveAnalyticsSchedule: (r: ScheduledReportRecord) => Promise<void>;
+  deleteAnalyticsSchedule: (id: string) => Promise<void>;
+  saveAnalyticsHistory: (r: ReportExecutionHistoryRecord) => Promise<void>;
+  deleteAnalyticsHistory: (id: string) => Promise<void>;
 
   updateProfile: (prof: UserProfile) => Promise<void>;
   resetToDemo: () => Promise<void>;
@@ -325,6 +345,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [formTemplates, setFormTemplates] = useState<FormTemplateRecord[]>([]);
   const [workflowTemplates, setWorkflowTemplates] = useState<WorkflowTemplateRecord[]>([]);
   const [dashboardLayouts, setDashboardLayouts] = useState<DashboardLayoutRecord[]>([]);
+  const [analyticsKpis, setAnalyticsKpis] = useState<CustomKpiDefinition[]>([]);
+  const [analyticsReportTemplates, setAnalyticsReportTemplates] = useState<CustomReportTemplate[]>([]);
+  const [analyticsFilterPresets, setAnalyticsFilterPresets] = useState<AnalyticsFilterPresetRecord[]>([]);
+  const [analyticsSchedules, setAnalyticsSchedules] = useState<ScheduledReportRecord[]>([]);
+  const [analyticsHistory, setAnalyticsHistory] = useState<ReportExecutionHistoryRecord[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>(dbService.getUserProfile as unknown as UserProfile);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -575,6 +600,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         formTplList,
         wfTplList,
         dashLayoutList,
+        anKpiList,
+        anReportTplList,
+        anPresetList,
+        anScheduleList,
+        anHistoryList,
       ] = await Promise.all([
         dbService.getAllActivities(),
         dbService.getAllFollowUps(),
@@ -615,6 +645,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         dbService.getAllFormTemplates(DEFAULT_ORGANIZATION_ID),
         dbService.getAllWorkflowTemplates(DEFAULT_ORGANIZATION_ID),
         dbService.getAllDashboardLayouts(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllAnalyticsKpis(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllAnalyticsReportTemplates(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllAnalyticsFilterPresets(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllAnalyticsSchedules(DEFAULT_ORGANIZATION_ID),
+        dbService.getAllAnalyticsHistory(DEFAULT_ORGANIZATION_ID),
       ]);
 
       setActivities(actList);
@@ -655,6 +690,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setFormTemplates(formTplList);
       setWorkflowTemplates(wfTplList);
       setDashboardLayouts(dashLayoutList);
+      setAnalyticsKpis(anKpiList);
+      setAnalyticsReportTemplates(anReportTplList);
+      setAnalyticsFilterPresets(anPresetList);
+      setAnalyticsSchedules(anScheduleList);
+      setAnalyticsHistory(anHistoryList);
       setUserProfile(prof);
 
       computeNotifications(fuList, labList, eqList, pointList, invList, qcSampList, qcBatchList);
@@ -934,6 +974,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const deleteWorkflowTemplate = wrapDel(dbService.deleteWorkflowTemplate);
   const saveDashboardLayout = wrapSave(dbService.saveDashboardLayout);
   const deleteDashboardLayout = wrapDel(dbService.deleteDashboardLayout);
+  const saveAnalyticsKpi = wrapSave(dbService.saveAnalyticsKpi);
+  const deleteAnalyticsKpi = wrapDel(dbService.deleteAnalyticsKpi);
+  const saveAnalyticsReportTemplate = wrapSave(dbService.saveAnalyticsReportTemplate);
+  const deleteAnalyticsReportTemplate = wrapDel(dbService.deleteAnalyticsReportTemplate);
+  const saveAnalyticsFilterPreset = wrapSave(dbService.saveAnalyticsFilterPreset);
+  const deleteAnalyticsFilterPreset = wrapDel(dbService.deleteAnalyticsFilterPreset);
+  const saveAnalyticsSchedule = wrapSave(dbService.saveAnalyticsSchedule);
+  const deleteAnalyticsSchedule = wrapDel(dbService.deleteAnalyticsSchedule);
+  const saveAnalyticsHistory = wrapSave(dbService.saveAnalyticsHistory);
+  const deleteAnalyticsHistory = wrapDel(dbService.deleteAnalyticsHistory);
 
   const clearAllFollowUps = async () => {
     await dbService.clearAllFollowUps();
@@ -1019,6 +1069,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         formTemplates,
         workflowTemplates,
         dashboardLayouts,
+        analyticsKpis,
+        analyticsReportTemplates,
+        analyticsFilterPresets,
+        analyticsSchedules,
+        analyticsHistory,
         userProfile,
         notifications,
         markNotificationAsRead,
@@ -1100,6 +1155,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteWorkflowTemplate,
         saveDashboardLayout,
         deleteDashboardLayout,
+        saveAnalyticsKpi,
+        deleteAnalyticsKpi,
+        saveAnalyticsReportTemplate,
+        deleteAnalyticsReportTemplate,
+        saveAnalyticsFilterPreset,
+        deleteAnalyticsFilterPreset,
+        saveAnalyticsSchedule,
+        deleteAnalyticsSchedule,
+        saveAnalyticsHistory,
+        deleteAnalyticsHistory,
         updateProfile,
         resetToDemo,
       }}

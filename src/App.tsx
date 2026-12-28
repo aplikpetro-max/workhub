@@ -42,6 +42,7 @@ import { UserManagementView } from './components/admin/UserManagementView';
 import { FormBuilderView } from './components/admin/FormBuilderView';
 import { WorkflowBuilderView } from './components/admin/WorkflowBuilderView';
 import { DashboardBuilderView } from './components/admin/DashboardBuilderView';
+import { AnalyticsView } from './components/analytics/AnalyticsView';
 
 const MainLayout: React.FC = () => {
   const { currentModule, sidebarCollapsed, isLoading } = useApp();
@@ -109,7 +110,7 @@ const MainLayout: React.FC = () => {
       case 'dashboard-builder':
         return <DashboardBuilderView />;
       case 'analytics-reports':
-        return <ModuleFoundationView route={currentModule} />;
+        return <AnalyticsView />;
       default:
         return <DashboardView />;
     }
