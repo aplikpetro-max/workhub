@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   FlaskConical,
   Briefcase,
-  TrendingUp,
   Sparkles,
   Camera,
   FileText,
@@ -14,10 +13,9 @@ import { LabJobType, SamplingPointGroup } from '../../types';
 import { ImageSamplingExtractionModal } from './ImageSamplingExtractionModal';
 import { LabEntryWorkspace } from './LabEntryWorkspace';
 import { LabHistoryList } from './LabHistoryList';
-import { LabTrendingView } from './LabTrendingView';
 import { LabReportModal } from './LabReportModal';
 
-type LabModuleMode = 'input-data' | 'daily-routine' | 'additional-job' | 'trending';
+type LabModuleMode = 'input-data' | 'daily-routine' | 'additional-job';
 
 export const LabMonitoringView: React.FC = () => {
   const {
@@ -96,8 +94,8 @@ export const LabMonitoringView: React.FC = () => {
           </div>
           <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
             {language === 'id'
-              ? 'Input deskripsi sampel & hasil analisis terintegrasi, arsip Daily Routine & Additional Job, trending multi-parameter, serta Laboratory Analysis Report PDF.'
-              : 'Integrated sample description & lab analysis workflow, Daily Routine & Additional Job archives, multi-parameter trending, and PDF reporting.'}
+              ? 'Input deskripsi sampel & hasil analisis terintegrasi, arsip Daily Routine & Additional Job, serta Laboratory Analysis Report PDF.'
+              : 'Integrated sample description & lab analysis workflow, Daily Routine & Additional Job archives, and PDF reporting.'}
           </p>
         </div>
 
@@ -130,9 +128,9 @@ export const LabMonitoringView: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 Primary Tabs Navigation */}
+      {/* 3 Primary Tabs Navigation */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xs">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => handleModeSwitch('input-data')}
@@ -189,19 +187,6 @@ export const LabMonitoringView: React.FC = () => {
               {counts.additional}
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => handleModeSwitch('trending')}
-            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition-all ${
-              activeMode === 'trending'
-                ? 'bg-teal-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <TrendingUp className="h-4 w-4" />
-            <span>Trending &amp; Export</span>
-          </button>
         </div>
       </div>
 
@@ -253,9 +238,6 @@ export const LabMonitoringView: React.FC = () => {
           onPreviewImage={(url) => setPreviewImage(url)}
         />
       )}
-
-      {/* TAB 4: TRENDING & EXPORT */}
-      {activeMode === 'trending' && <LabTrendingView />}
 
       {/* Laboratory Analysis Report & PDF Export Modal */}
       <LabReportModal

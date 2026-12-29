@@ -35,7 +35,7 @@ import {
 } from './analyticalHelpers';
 import { SpecificationManagerModal } from './SpecificationManagerModal';
 import { ResultDetailModal } from './ResultDetailModal';
-import { ResultTrendingPanel } from './ResultTrendingPanel';
+import { LabTrendingView } from '../labMonitoring/LabTrendingView';
 
 const PAGE_SIZE = 15;
 
@@ -531,7 +531,7 @@ export const AnalyticalResultsView: React.FC = () => {
         </button>
       </div>
 
-      {activeTab === 'trending' && <ResultTrendingPanel results={allResults} />}
+      {activeTab === 'trending' && <LabTrendingView />}
 
       {activeTab === 'queue' && (
         <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] overflow-hidden">

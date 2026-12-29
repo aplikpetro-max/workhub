@@ -350,6 +350,14 @@ export const LabTrendingView: React.FC = () => {
     return Array.from(s).sort((a, b) => a.localeCompare(b));
   }, [allTrendRows]);
 
+  const allSampleTypes = useMemo(() => {
+    const s = new Set<string>();
+    allTrendRows.forEach((r) => {
+      if (r.sampleTypeDisplay?.trim()) s.add(r.sampleTypeDisplay);
+    });
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [allTrendRows]);
+
   // Date Axis Mode (defaults to Sampling Date, optional Analysis Date)
   const [dateAxisMode, setDateAxisMode] = useState<DateAxisMode>('sampling');
 
@@ -379,6 +387,7 @@ export const LabTrendingView: React.FC = () => {
   const [endDate, setEndDate] = useState<string>(dbDateBounds.max);
   const [hasInitializedDates, setHasInitializedDates] = useState<boolean>(false);
   const [jobTypeFilter, setJobTypeFilter] = useState<'ALL' | LabJobType>('ALL');
+  const [sampleTypeFilter, setSampleTypeFilter] = useState<string>('ALL');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [selectedUnit, setSelectedUnit] = useState<string>('ALL');
 
@@ -481,6 +490,7 @@ export const LabTrendingView: React.FC = () => {
       if (startDate && activeDate < startDate) return false;
       if (endDate && activeDate > endDate) return false;
       if (jobTypeFilter !== 'ALL' && r.jobType !== jobTypeFilter) return false;
+      if (sampleTypeFilter !== 'ALL' && r.sampleTypeDisplay !== sampleTypeFilter) return false;
       if (methodFilter !== 'ALL' && r.method !== methodFilter) return false;
       return true;
     });
@@ -492,6 +502,7 @@ export const LabTrendingView: React.FC = () => {
     startDate,
     endDate,
     jobTypeFilter,
+    sampleTypeFilter,
     methodFilter,
   ]);
 
@@ -527,6 +538,37 @@ export const LabTrendingView: React.FC = () => {
     if (distinctUnits.length > 1) return distinctUnits.join(' / ');
     return '';
   }, [distinctUnits, selectedUnit]);
+
+  // Summary KPI stats (Latest, Average, Min/Max, Out of Spec, Warnings)
+  const trendSummaryStats = useMemo(() => {
+    if (filteredRows.length === 0) return null;
+    const chrono = [...filteredRows].sort((a, b) => {
+      const da =
+        dateAxisMode === 'analysis'
+          ? `${a.analysisDate}T${a.analysisTime}`
+          : `${a.sampleDate}T${a.sampleTime}`;
+      const db =
+        dateAxisMode === 'analysis'
+          ? `${b.analysisDate}T${b.analysisTime}`
+          : `${b.sampleDate}T${b.sampleTime}`;
+      return da.localeCompare(db);
+    });
+    const vals = chrono.map((r) => r.value);
+    const sameUnit = distinctUnits.length === 1 || selectedUnit !== 'ALL';
+    const unit = selectedUnit !== 'ALL' ? selectedUnit : distinctUnits.length === 1 ? distinctUnits[0] : '';
+    const sum = vals.reduce((a, b) => a + b, 0);
+    return {
+      count: vals.length,
+      sameUnit,
+      unit,
+      latest: vals[vals.length - 1],
+      avg: sum / vals.length,
+      min: Math.min(...vals),
+      max: Math.max(...vals),
+      oos: chrono.filter((r) => r.status === 'Out of Spec').length,
+      warn: chrono.filter((r) => r.status === 'Warning').length,
+    };
+  }, [filteredRows, dateAxisMode, distinctUnits, selectedUnit]);
 
   // Build Recharts multi-series dataset (supports multiple sampling points AND multiple parameters)
   const { chartData, seriesConfigs, specLines, leftDomain, rightDomain } = useMemo(() => {
@@ -1143,8 +1185,8 @@ export const LabTrendingView: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 1: Date Axis Mode, Date Range, Job Type, Method */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {/* Row 1: Date Axis Mode, Date Range, Sample Type, Job Type, Method */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Sumbu Tanggal (X-Axis)
@@ -1223,6 +1265,27 @@ export const LabTrendingView: React.FC = () => {
               {allMethods.map((m) => (
                 <option key={m} value={m}>
                   {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tipe Sampel
+            </label>
+            <select
+              value={sampleTypeFilter}
+              onChange={(e) => {
+                setSampleTypeFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+            >
+              <option value="ALL">Semua Tipe</option>
+              {allSampleTypes.map((st) => (
+                <option key={st} value={st}>
+                  {st}
                 </option>
               ))}
             </select>
@@ -1397,6 +1460,58 @@ export const LabTrendingView: React.FC = () => {
             )}
           </div>
         </div>
+
+        {/* KPI Summary Cards (Latest, Average, Min/Max, Out of Spec, Warnings) */}
+        {trendSummaryStats && (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-800/40 px-3 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Latest
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#172033] dark:text-white">
+                {trendSummaryStats.sameUnit
+                  ? `${trendSummaryStats.latest.toFixed(2)}${trendSummaryStats.unit ? ` ${trendSummaryStats.unit}` : ''}`
+                  : 'Multi-unit'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-800/40 px-3 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Average
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#172033] dark:text-white">
+                {trendSummaryStats.sameUnit
+                  ? `${trendSummaryStats.avg.toFixed(2)}${trendSummaryStats.unit ? ` ${trendSummaryStats.unit}` : ''}`
+                  : 'Multi-unit'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-800/40 px-3 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Min / Max
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#172033] dark:text-white">
+                {trendSummaryStats.sameUnit
+                  ? `${trendSummaryStats.min.toFixed(2)} / ${trendSummaryStats.max.toFixed(2)}`
+                  : '—'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-800/40 px-3 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Out of Spec
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-rose-600 dark:text-rose-400">
+                {trendSummaryStats.oos}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-800/40 px-3 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Warnings
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-amber-600 dark:text-amber-400">
+                {trendSummaryStats.warn}
+              </div>
+            </div>
+          </div>
+        )}
 
         {chartData.length === 0 ? (
           <div className="flex h-64 flex-col items-center justify-center text-center text-xs text-slate-400">
