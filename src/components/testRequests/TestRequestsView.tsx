@@ -16,6 +16,8 @@ import {
   Search,
   Send,
   Trash2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { TestRequestRecord } from '../../types';
@@ -74,6 +76,12 @@ export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
   const [priorityFilter, setPriorityFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [sampleFilter, setSampleFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter, priorityFilter, categoryFilter, sampleFilter, pageSize]);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<TestRequestRecord | null>(null);
@@ -121,6 +129,13 @@ export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
       return true;
     });
   }, [testRequests, searchQuery, statusFilter, priorityFilter, categoryFilter, sampleFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRequests = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRequests.slice(start, start + pageSize);
+  }, [filteredRequests, safePage, pageSize]);
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -527,6 +542,7 @@ export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
             </div>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[920px]">
               <thead className="bg-[#F5F7FA] dark:bg-slate-900/70 border-b border-[#E5EAF0] dark:border-slate-800 text-[11px] uppercase tracking-wider text-[#718096]">
@@ -542,7 +558,7 @@ export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5EAF0] dark:divide-slate-800">
-                {filteredRequests.map((req) => {
+                {paginatedRequests.map((req) => {
                   const overdue = isTestRequestOverdue(req);
                   const canEdit =
                     (req.status === 'Draft' || req.status === 'Rejected') &&
@@ -680,6 +696,51 @@ export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Footer (mirrors Daily Work Log) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#E5EAF0] dark:border-slate-800 px-4 py-3 text-xs text-[#718096]">
+            <div className="flex items-center gap-2">
+              <span className="font-mono">
+                {(safePage - 1) * pageSize + 1}–
+                {Math.min(safePage * pageSize, filteredRequests.length)} of{' '}
+                {filteredRequests.length}
+              </span>
+              <span>·</span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="rounded border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-2 py-0.5 text-xs text-[#172033] dark:text-slate-200"
+              >
+                <option value={10}>10 / page</option>
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </button>
+              <span className="px-2 font-mono text-xs text-[#172033] dark:text-slate-200">
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          </>
         )}
       </div>
 

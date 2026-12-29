@@ -20,6 +20,8 @@ import {
   MapPin,
   LayoutGrid,
   RotateCcw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -94,6 +96,20 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
   const [selectedPriority, setSelectedPriority] = useState('ALL');
   const [selectedCondition, setSelectedCondition] = useState('ALL');
   const [selectedLinkFilter, setSelectedLinkFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    searchQuery,
+    selectedStatus,
+    selectedType,
+    selectedPriority,
+    selectedCondition,
+    selectedLinkFilter,
+    pageSize,
+  ]);
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -238,6 +254,13 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
     selectedCondition,
     selectedLinkFilter,
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, safePage, pageSize]);
 
   // Summary / Chain of Custody aggregations
   const summaryData = useMemo(() => {
@@ -728,7 +751,7 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredItems.map((s) => {
+                    paginatedItems.map((s) => {
                       const linkedTrs = getLinkedRequests(s);
                       const primaryTr = linkedTrs[0];
                       const linkedSp = getLinkedSamplingPoint(s);
@@ -946,6 +969,52 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Footer (mirrors Daily Work Log) */}
+            {filteredItems.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#E5EAF0] dark:border-slate-800 px-4 py-3 text-xs text-[#718096]">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono">
+                    {(safePage - 1) * pageSize + 1}–
+                    {Math.min(safePage * pageSize, filteredItems.length)} of{' '}
+                    {filteredItems.length}
+                  </span>
+                  <span>·</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="rounded border border-[#E5EAF0] dark:border-slate-700 bg-[#F5F7FA] dark:bg-slate-900 px-2 py-0.5 text-xs text-[#172033] dark:text-slate-200"
+                  >
+                    <option value={10}>10 / page</option>
+                    <option value={25}>25 / page</option>
+                    <option value={50}>50 / page</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <span className="px-2 font-mono text-xs text-[#172033] dark:text-slate-200">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
