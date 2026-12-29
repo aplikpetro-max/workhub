@@ -37,7 +37,15 @@ import {
   isTestRequestOverdue,
 } from './testRequestHelpers';
 
-export const TestRequestsView: React.FC = () => {
+export interface TestRequestsViewProps {
+  embedded?: boolean;
+  onOpenRegisterTab?: () => void;
+}
+
+export const TestRequestsView: React.FC<TestRequestsViewProps> = ({
+  embedded = false,
+  onOpenRegisterTab,
+}) => {
   const {
     language,
     testRequests,
@@ -153,66 +161,122 @@ export const TestRequestsView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#12B8A6] text-white shadow-xs">
-            <ClipboardCheck className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
-                Test Requests
-              </h1>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-3 w-3" />
-                Active
-              </span>
+    <div className="space-y-4">
+      {/* Header (standalone only) */}
+      {!embedded ? (
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#E5EAF0] dark:border-slate-800 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#12B8A6] text-white shadow-xs">
+              <ClipboardCheck className="h-6 w-6" />
             </div>
-            <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
-              {language === 'id'
-                ? 'Registrasi permintaan uji laboratorium yang terhubung langsung ke Sample ID di Sample Management.'
-                : 'Laboratory test request work orders linked directly to existing Sample Management records.'}
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[24px] font-bold tracking-tight text-[#172033] dark:text-white leading-tight">
+                  Test Requests
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Active
+                </span>
+              </div>
+              <p className="text-[13px] text-[#718096] dark:text-slate-400 mt-1">
+                {language === 'id'
+                  ? 'Registrasi permintaan uji laboratorium yang terhubung langsung ke Sample ID di Sample Management.'
+                  : 'Laboratory test request work orders linked directly to existing Sample Management records.'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsCatalogOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-semibold text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-[#12B8A6]" />
-            <span>Test Catalog ({testCatalog.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => exportTestRequestsToCSV(filteredRequests)}
-            disabled={filteredRequests.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </button>
-
-          {permissions.canCreate && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setEditingRecord(null);
-                setIsFormOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
+              onClick={() => setIsCatalogOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-semibold text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
             >
-              <Plus className="h-4 w-4" />
-              <span>{language === 'id' ? 'Buat Test Request' : 'New Test Request'}</span>
+              <BookOpen className="h-3.5 w-3.5 text-[#12B8A6]" />
+              <span>Test Catalog ({testCatalog.length})</span>
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={() => exportTestRequestsToCSV(filteredRequests)}
+              disabled={filteredRequests.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-[#11192C] px-3 py-1.5 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </button>
+
+            {permissions.canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingRecord(null);
+                  setIsFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0fa192] shadow-xs transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{language === 'id' ? 'Buat Test Request' : 'New Test Request'}</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#718096]">
+            <span>
+              <strong className="text-[#172033] dark:text-white font-mono">{metrics.total}</strong> Total
+            </span>
+            <span>
+              <strong className="text-[#3986D8] font-mono">{metrics.submitted}</strong> Submitted
+            </span>
+            <span>
+              <strong className="text-indigo-600 dark:text-indigo-400 font-mono">{metrics.activeLab}</strong> Active Lab
+            </span>
+            <span>
+              <strong className="text-[#16A085] font-mono">{metrics.completed}</strong> Completed
+            </span>
+            {metrics.attention > 0 && (
+              <span>
+                <strong className="text-[#E05252] font-mono">{metrics.attention}</strong> Hold / Overdue
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsCatalogOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#12B8A6]" />
+              <span>Test Catalog ({testCatalog.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportTestRequestsToCSV(filteredRequests)}
+              disabled={filteredRequests.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </button>
+            {permissions.canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingRecord(null);
+                  setIsFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0fa192] shadow-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{language === 'id' ? 'Buat Test Request' : 'New Test Request'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Read-only Authorization Notice */}
       {!permissions.canCreate && !permissions.canManage && (
@@ -247,63 +311,65 @@ export const TestRequestsView: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#718096]">
-            <span>Total</span>
-            <ClipboardCheck className="h-4 w-4 text-[#12B8A6]" />
+      {/* KPI Cards (standalone only) */}
+      {!embedded && (
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#718096]">
+              <span>Total</span>
+              <ClipboardCheck className="h-4 w-4 text-[#12B8A6]" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#172033] dark:text-white">
+              {metrics.total}
+            </div>
           </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#172033] dark:text-white">
-            {metrics.total}
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#718096]">
+              <span>Draft</span>
+              <FileText className="h-4 w-4" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#172033] dark:text-white">
+              {metrics.draft}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#3986D8]">
+              <span>Submitted</span>
+              <Send className="h-4 w-4" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#3986D8]">
+              {metrics.submitted}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              <span>Active Lab</span>
+              <FlaskConical className="h-4 w-4" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
+              {metrics.activeLab}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#16A085]">
+              <span>Completed</span>
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#16A085]">
+              {metrics.completed}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#E05252]">
+              <span>Hold / Overdue</span>
+              <AlertTriangle className="h-4 w-4" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#E05252]">
+              {metrics.attention}
+            </div>
           </div>
         </div>
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#718096]">
-            <span>Draft</span>
-            <FileText className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#172033] dark:text-white">
-            {metrics.draft}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#3986D8]">
-            <span>Submitted</span>
-            <Send className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#3986D8]">
-            {metrics.submitted}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            <span>Active Lab</span>
-            <FlaskConical className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
-            {metrics.activeLab}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#16A085]">
-            <span>Completed</span>
-            <CheckCircle2 className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#16A085]">
-            {metrics.completed}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#E05252]">
-            <span>Hold / Overdue</span>
-            <AlertTriangle className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#E05252]">
-            {metrics.attention}
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Filters */}
       <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5 flex flex-wrap items-center gap-2.5">
@@ -430,10 +496,12 @@ export const TestRequestsView: React.FC = () => {
               {testRequests.length === 0 && sampleReceivings.length === 0 ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentModule('sample-receiving')}
+                  onClick={() =>
+                    onOpenRegisterTab ? onOpenRegisterTab() : setCurrentModule('sample-receiving')
+                  }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#12B8A6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0ea393]"
                 >
-                  {language === 'id' ? 'Buka Sample Management' : 'Open Sample Management'}
+                  {language === 'id' ? 'Daftar Sampel Baru' : 'Register New Sample'}
                 </button>
               ) : testRequests.length === 0 && permissions.canCreate ? (
                 <button
@@ -636,6 +704,7 @@ export const TestRequestsView: React.FC = () => {
           setIsFormOpen(true);
         }}
         permissions={permissions}
+        hideSampleLink={embedded}
       />
 
       <TestCatalogModal

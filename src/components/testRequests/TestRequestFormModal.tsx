@@ -37,6 +37,7 @@ interface TestRequestFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   editingRecord: TestRequestRecord | null;
+  preselectedSampleReceivingId?: string;
   onOpenCatalog: () => void;
   canSubmit: boolean;
 }
@@ -45,6 +46,7 @@ export const TestRequestFormModal: React.FC<TestRequestFormModalProps> = ({
   isOpen,
   onClose,
   editingRecord,
+  preselectedSampleReceivingId,
   onOpenCatalog,
   canSubmit,
 }) => {
@@ -109,22 +111,41 @@ export const TestRequestFormModal: React.FC<TestRequestFormModalProps> = ({
     } else {
       const nextDate = new Date();
       nextDate.setDate(nextDate.getDate() + 3);
+      const targetSample =
+        (preselectedSampleReceivingId
+          ? sampleReceivings.find((s) => s.id === preselectedSampleReceivingId)
+          : undefined) || sampleReceivings[0];
       setRequestNo(generateNextRequestNo(testRequests));
-      setSampleReceivingId(sampleReceivings[0]?.id || '');
-      setRequesterName(userProfile?.name || '');
-      setRequesterDepartment(userProfile?.facility || '');
+      setSampleReceivingId(targetSample?.id || '');
+      setRequesterName(targetSample?.submittedBy && targetSample.submittedBy !== '-' ? targetSample.submittedBy : userProfile?.name || '');
+      setRequesterDepartment(targetSample?.originFacility || userProfile?.facility || '');
       setRequesterEmail(userProfile?.email || '');
-      setCategory('Chemical');
-      setPriority('Routine');
+      setCategory(
+        targetSample?.sampleType === 'Gas'
+          ? 'Gas'
+          : targetSample?.sampleType === 'Chemical'
+          ? 'Chemical'
+          : targetSample?.sampleType === 'Deposit'
+          ? 'Physical'
+          : 'Oil & Condensate'
+      );
+      setPriority(targetSample?.priority || 'Routine');
       setDueDate(formatLocalDateStr(nextDate));
       setAssignedLab(DEFAULT_LAB_UNITS[0]);
       setAssignedAnalyst('');
-      setSelectedParams([]);
-      setRemarks('');
+      setSelectedParams(
+        targetSample?.requestedParameters?.length
+          ? targetSample.requestedParameters.map((name) => ({
+              name,
+              unit: '-',
+            }))
+          : []
+      );
+      setRemarks(targetSample?.remarks || '');
       setAttachments([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingRecord]);
+  }, [isOpen, editingRecord, preselectedSampleReceivingId]);
 
   const selectedSample = useMemo(
     () => sampleReceivings.find((s) => s.id === sampleReceivingId),

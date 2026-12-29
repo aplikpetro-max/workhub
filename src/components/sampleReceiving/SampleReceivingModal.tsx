@@ -6,9 +6,13 @@ import {
   SampleReceivingRecord,
   SampleReceivingStatus,
   SampleType,
+  TestRequestCategory,
+  TestRequestRecord,
 } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { DEFAULT_ORGANIZATION_ID } from '../../config/navigationConfig';
 import { getNextRegisterNo, toLocalYMD } from '../inventory/inventoryHelpers';
+import { generateNextRequestNo, generateRequestId } from '../testRequests/testRequestHelpers';
 
 interface SampleReceivingModalProps {
   isOpen: boolean;
@@ -61,7 +65,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
   existingItems,
   onSave,
 }) => {
-  const { language, userProfile } = useApp();
+  const { language, userProfile, testRequests, saveTestRequest } = useApp();
 
   const [registerNo, setRegisterNo] = useState('');
   const [sampleId, setSampleId] = useState('');
@@ -86,6 +90,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
   const [priority, setPriority] = useState<SampleReceivingPriority>('Routine');
   const [status, setStatus] = useState<SampleReceivingStatus>('Registered');
   const [remarks, setRemarks] = useState('');
+  const [autoCreateRequest, setAutoCreateRequest] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -141,6 +146,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
       setStatus('Registered');
       setRemarks('');
       setCustomParam('');
+      setAutoCreateRequest(true);
     }
   }, [itemToEdit, isOpen, existingItems, userProfile]);
 
@@ -198,6 +204,79 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
 
     try {
       await onSave(record);
+
+      if (!itemToEdit && autoCreateRequest) {
+        const requestNo = generateNextRequestNo(testRequests);
+        const category: TestRequestCategory =
+          record.sampleType === 'Gas'
+            ? 'Gas'
+            : record.sampleType === 'Chemical'
+            ? 'Chemical'
+            : record.sampleType === 'Deposit'
+            ? 'Physical'
+            : record.sampleType === 'Other'
+            ? 'Other'
+            : /produced\s*water|water\s*outlet|pwtp|effluent|water\s*tank/i.test(record.samplingPoint)
+            ? 'Water'
+            : 'Oil & Condensate';
+        const due = new Date();
+        due.setDate(due.getDate() + 3);
+        const trStatus =
+          record.status === 'Pending Registration'
+            ? 'Draft'
+            : record.status === 'In Analysis'
+            ? 'In Progress'
+            : record.status === 'Completed'
+            ? 'Completed'
+            : 'Submitted';
+
+        const linkedRequest: TestRequestRecord = {
+          id: generateRequestId(requestNo),
+          requestNo,
+          organizationId: DEFAULT_ORGANIZATION_ID,
+          siteId: record.originFacility || 'DEFAULT',
+          sampleReceivingId: record.id,
+          sampleId: record.sampleId,
+          sampleRegisterNo: record.registerNo,
+          samplingPoint: record.samplingPoint,
+          originFacility: record.originFacility,
+          sampleType: record.sampleType,
+          requesterName:
+            record.submittedBy && record.submittedBy !== '-'
+              ? record.submittedBy
+              : userProfile?.name || 'Lab Operations',
+          requesterDepartment: record.originFacility || userProfile?.facility || undefined,
+          requesterEmail: userProfile?.email || undefined,
+          category,
+          priority: record.priority,
+          dueDate: toLocalYMD(due),
+          assignedLab: 'Internal Lab',
+          parameters: record.requestedParameters.map((name) => ({
+            name,
+            unit: '-',
+            category,
+          })),
+          remarks: record.remarks,
+          attachments: [],
+          status: trStatus,
+          history: [
+            {
+              id: `TRH-${Date.now().toString(36)}`,
+              previousStatus: null,
+              newStatus: trStatus,
+              user: userProfile?.name || record.receivedBy || 'System',
+              userEmail: userProfile?.email,
+              timestamp: nowIso,
+              remarks: `Dibuat otomatis saat registrasi sampel ${record.registerNo} di Sample Management.`,
+            },
+          ],
+          createdBy: userProfile?.name || record.receivedBy || 'System',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        await saveTestRequest(linkedRequest);
+      }
+
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -569,6 +648,29 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
               className={inputClass}
             />
           </div>
+
+          {!itemToEdit && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-teal-200 dark:border-teal-800/60 bg-teal-50/60 dark:bg-teal-950/25 px-3.5 py-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoCreateRequest}
+                onChange={(e) => setAutoCreateRequest(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-teal-600 rounded"
+              />
+              <span className="text-xs leading-snug text-slate-700 dark:text-slate-200">
+                <strong className="font-semibold text-teal-800 dark:text-teal-300">
+                  {language === 'id'
+                    ? 'Otomatis buat Test Request terhubung'
+                    : 'Automatically create linked Test Request'}
+                </strong>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  {language === 'id'
+                    ? 'Permintaan uji (TR-YYYY-XXXX) langsung terdaftar menggunakan parameter & prioritas sampel ini.'
+                    : 'Creates a linked TR-YYYY-XXXX work order using this sample’s parameters and priority.'}
+                </span>
+              </span>
+            </label>
+          )}
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button

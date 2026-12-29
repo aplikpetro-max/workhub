@@ -58,6 +58,12 @@ import {
   sampleMeetings,
   sampleReports,
 } from './sampleData';
+import {
+  buildAutoSampleReceivingId,
+  buildAutoTestRequestId,
+  planSamplingPointRegistration,
+  SamplingRegistrationSyncResult,
+} from './labRegistrationSync';
 
 const DB_NAME = 'WorkHub_DB';
 const DB_VERSION = 10;
@@ -481,7 +487,9 @@ export async function getSamplingPointById(id: string): Promise<SamplingPointGro
   return db.get('samplingPoints', id);
 }
 
-export async function saveSamplingPoint(point: SamplingPointGroup): Promise<void> {
+export async function saveSamplingPoint(
+  point: SamplingPointGroup
+): Promise<SamplingRegistrationSyncResult> {
   const db = await getDB();
   await db.put('samplingPoints', point);
 
@@ -542,6 +550,114 @@ export async function saveSamplingPoint(point: SamplingPointGroup): Promise<void
       createdAt: point.createdAt,
     });
   }
+
+  // Auto-connect & register every lab sample (Daily Routine or Additional Job)
+  // into Sample Management (sampleReceivings) and Test Requests (testRequests) with zero duplicates.
+  const [existingSRs, existingTRs, profileRecord] = await Promise.all([
+    db.getAll('sampleReceivings') as Promise<SampleReceivingRecord[]>,
+    db.getAll('testRequests') as Promise<TestRequestRecord[]>,
+    db.get('profile', 'current'),
+  ]);
+
+  const plan = planSamplingPointRegistration(point, existingSRs, existingTRs, {
+    defaultFacility: profileRecord?.facility || undefined,
+    nowIso: new Date().toISOString(),
+  });
+
+  if (plan.result.srCreated || plan.result.srUpdated) {
+    await db.put('sampleReceivings', plan.sampleReceiving);
+  }
+  if (plan.result.trCreated || plan.result.trUpdated) {
+    await db.put('testRequests', plan.testRequest);
+  }
+
+  return plan.result;
+}
+
+/**
+ * Idempotently registers any existing SamplingPointGroup records (Daily Routine or Additional Job)
+ * that are not yet linked in Sample Management (sampleReceivings) or Test Requests (testRequests).
+ * Only writes records that actually need creation or updates so subsequent runs are instant no-ops.
+ */
+export async function backfillUnlinkedSamplingPoints(): Promise<{
+  srCreated: number;
+  srUpdated: number;
+  trCreated: number;
+  trUpdated: number;
+}> {
+  const db = await getDB();
+  const [points, existingSRs, existingTRs, profileRecord] = await Promise.all([
+    db.getAll('samplingPoints') as Promise<SamplingPointGroup[]>,
+    db.getAll('sampleReceivings') as Promise<SampleReceivingRecord[]>,
+    db.getAll('testRequests') as Promise<TestRequestRecord[]>,
+    db.get('profile', 'current'),
+  ]);
+
+  if (points.length === 0) {
+    return { srCreated: 0, srUpdated: 0, trCreated: 0, trUpdated: 0 };
+  }
+
+  // Sort oldest-first so sequential REG-YYYY-XXXX and TR-YYYY-XXXX numbers align chronologically
+  const sortedPoints = [...points].sort((a, b) => {
+    const keyA = `${a.sampleDate || ''}T${a.sampleTime || '00:00'}|${a.createdAt || ''}`;
+    const keyB = `${b.sampleDate || ''}T${b.sampleTime || '00:00'}|${b.createdAt || ''}`;
+    return keyA.localeCompare(keyB);
+  });
+
+  const workingSRs: SampleReceivingRecord[] = [...existingSRs];
+  const workingTRs: TestRequestRecord[] = [...existingTRs];
+  const srsToWrite = new Map<string, SampleReceivingRecord>();
+  const trsToWrite = new Map<string, TestRequestRecord>();
+
+  let srCreated = 0;
+  let srUpdated = 0;
+  let trCreated = 0;
+  let trUpdated = 0;
+
+  const nowIso = new Date().toISOString();
+  const defaultFacility: string | undefined = profileRecord?.facility || undefined;
+
+  for (const point of sortedPoints) {
+    const plan = planSamplingPointRegistration(point, workingSRs, workingTRs, {
+      defaultFacility,
+      nowIso,
+    });
+
+    if (plan.result.srCreated) {
+      srCreated += 1;
+      workingSRs.push(plan.sampleReceiving);
+      srsToWrite.set(plan.sampleReceiving.id, plan.sampleReceiving);
+    } else if (plan.result.srUpdated) {
+      srUpdated += 1;
+      const idx = workingSRs.findIndex((sr) => sr.id === plan.sampleReceiving.id);
+      if (idx >= 0) workingSRs[idx] = plan.sampleReceiving;
+      srsToWrite.set(plan.sampleReceiving.id, plan.sampleReceiving);
+    }
+
+    if (plan.result.trCreated) {
+      trCreated += 1;
+      workingTRs.push(plan.testRequest);
+      trsToWrite.set(plan.testRequest.id, plan.testRequest);
+    } else if (plan.result.trUpdated) {
+      trUpdated += 1;
+      const idx = workingTRs.findIndex((tr) => tr.id === plan.testRequest.id);
+      if (idx >= 0) workingTRs[idx] = plan.testRequest;
+      trsToWrite.set(plan.testRequest.id, plan.testRequest);
+    }
+  }
+
+  if (srsToWrite.size > 0 || trsToWrite.size > 0) {
+    const tx = db.transaction(['sampleReceivings', 'testRequests'], 'readwrite');
+    for (const sr of srsToWrite.values()) {
+      await tx.objectStore('sampleReceivings').put(sr);
+    }
+    for (const tr of trsToWrite.values()) {
+      await tx.objectStore('testRequests').put(tr);
+    }
+    await tx.done;
+  }
+
+  return { srCreated, srUpdated, trCreated, trUpdated };
 }
 
 export async function deleteSamplingPoint(id: string): Promise<void> {
@@ -553,6 +669,37 @@ export async function deleteSamplingPoint(id: string): Promise<void> {
   for (const l of allLabs) {
     if (l.samplingPointId === id) {
       await db.delete('labRecords', l.id);
+    }
+  }
+
+  // Safely unlink manual sample receivings and remove strictly auto-generated records
+  // only when no manual test request references them.
+  const autoSrId = buildAutoSampleReceivingId(id);
+  const autoTrId = buildAutoTestRequestId(id);
+  const [allSRs, allTRs] = await Promise.all([
+    db.getAll('sampleReceivings') as Promise<SampleReceivingRecord[]>,
+    db.getAll('testRequests') as Promise<TestRequestRecord[]>,
+  ]);
+
+  const linkedTrs = allTRs.filter((tr) => tr.id === autoTrId);
+  const hasManualTrForAutoSr = allTRs.some(
+    (tr) => tr.sampleReceivingId === autoSrId && tr.id !== autoTrId
+  );
+
+  for (const tr of linkedTrs) {
+    await db.delete('testRequests', tr.id);
+  }
+
+  for (const sr of allSRs) {
+    if (sr.linkedSamplingPointId !== id) continue;
+    if (sr.id === autoSrId && !hasManualTrForAutoSr) {
+      await db.delete('sampleReceivings', sr.id);
+    } else {
+      await db.put('sampleReceivings', {
+        ...sr,
+        linkedSamplingPointId: undefined,
+        updatedAt: new Date().toISOString(),
+      });
     }
   }
 }

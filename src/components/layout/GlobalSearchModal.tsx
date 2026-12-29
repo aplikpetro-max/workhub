@@ -27,6 +27,7 @@ export const GlobalSearchModal: React.FC = () => {
     meetings,
     materialInventory,
     sampleReceivings,
+    testRequests,
     setCurrentModule,
     language,
   } = useApp();
@@ -55,6 +56,7 @@ export const GlobalSearchModal: React.FC = () => {
         | 'follow-up'
         | 'lab-monitoring'
         | 'sample-receiving'
+        | 'test-requests'
         | 'material-inventory'
         | 'equipment'
         | 'hse'
@@ -216,8 +218,28 @@ export const GlobalSearchModal: React.FC = () => {
       }
     });
 
+    // Search test requests (opens inside unified Sample Management)
+    testRequests.forEach((tr) => {
+      if (
+        tr.requestNo.toLowerCase().includes(q) ||
+        tr.sampleId.toLowerCase().includes(q) ||
+        tr.sampleRegisterNo.toLowerCase().includes(q) ||
+        tr.samplingPoint.toLowerCase().includes(q) ||
+        tr.requesterName.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: tr.id,
+          title: `${tr.requestNo} — ${tr.sampleId}`,
+          subtitle: `${tr.samplingPoint} · ${tr.category} · ${tr.status}`,
+          module: 'test-requests',
+          category: 'Sample Mgmt',
+          date: tr.dueDate,
+        });
+      }
+    });
+
     return results.slice(0, 15);
-  }, [query, activities, followUps, labRecords, equipment, hse, meetings, sampleReceivings, materialInventory]);
+  }, [query, activities, followUps, labRecords, equipment, hse, meetings, sampleReceivings, testRequests, materialInventory]);
 
   if (!isSearchOpen) return null;
 
@@ -230,6 +252,7 @@ export const GlobalSearchModal: React.FC = () => {
       case 'lab-monitoring':
         return <FlaskConical className="h-4 w-4 text-cyan-400 shrink-0" />;
       case 'sample-receiving':
+      case 'test-requests':
         return <PackageCheck className="h-4 w-4 text-teal-400 shrink-0" />;
       case 'material-inventory':
         return <Boxes className="h-4 w-4 text-orange-400 shrink-0" />;

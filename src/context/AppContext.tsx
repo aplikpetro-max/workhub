@@ -48,6 +48,7 @@ import {
 } from '../types';
 import { DEFAULT_ORGANIZATION_ID } from '../config/navigationConfig';
 import * as dbService from '../services/db';
+import type { SamplingRegistrationSyncResult } from '../services/labRegistrationSync';
 import {
   isFollowUpOverdue,
   isEquipmentMaintenanceDue,
@@ -190,7 +191,7 @@ interface AppContextType {
   saveLabRecord: (rec: LabMonitoringRecord) => Promise<void>;
   deleteLabRecord: (id: string) => Promise<void>;
 
-  saveSamplingPoint: (point: SamplingPointGroup) => Promise<void>;
+  saveSamplingPoint: (point: SamplingPointGroup) => Promise<SamplingRegistrationSyncResult>;
   deleteSamplingPoint: (id: string) => Promise<void>;
 
   saveLabTemplate: (template: LabTemplate) => Promise<void>;
@@ -604,6 +605,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       setIsLoading(true);
       await dbService.initializeDatabase();
+      try {
+        await dbService.backfillUnlinkedSamplingPoints();
+      } catch (syncErr) {
+        console.warn('[WorkHub] Sampling point backfill skipped:', syncErr);
+      }
       const [
         actList,
         fuList,
@@ -807,9 +813,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     await reloadData();
   };
 
-  const saveSamplingPoint = async (point: SamplingPointGroup) => {
-    await dbService.saveSamplingPoint(point);
+  const saveSamplingPoint = async (
+    point: SamplingPointGroup
+  ): Promise<SamplingRegistrationSyncResult> => {
+    const syncResult = await dbService.saveSamplingPoint(point);
     await reloadData();
+    return syncResult;
   };
   const deleteSamplingPoint = async (id: string) => {
     await dbService.deleteSamplingPoint(id);

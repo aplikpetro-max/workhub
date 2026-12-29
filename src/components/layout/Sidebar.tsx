@@ -215,14 +215,13 @@ export const Sidebar: React.FC = () => {
           ? { count: labBadgeCount, variant: outOfSpecCount > 0 ? 'warning' : 'info' }
           : undefined,
       'sample-receiving':
-        pendingSamplesCount > 0
-          ? { count: pendingSamplesCount, variant: 'warning' }
-          : undefined,
-      'test-requests':
-        pendingTestRequestsCount > 0
+        pendingSamplesCount + pendingTestRequestsCount > 0
           ? {
-              count: pendingTestRequestsCount,
-              variant: testRequests.some((r) => r.status === 'On Hold') ? 'warning' : 'info',
+              count: pendingSamplesCount + pendingTestRequestsCount,
+              variant:
+                pendingSamplesCount > 0 || testRequests.some((r) => r.status === 'On Hold')
+                  ? 'warning'
+                  : 'info',
             }
           : undefined,
       'analytical-results':

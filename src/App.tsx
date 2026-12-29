@@ -23,7 +23,6 @@ import { MeetingsView } from './components/meetings/MeetingsView';
 import { SettingsView } from './components/settings/SettingsView';
 import { ModuleFoundationView } from './components/foundation/ModuleFoundationView';
 import { ModuleConfigurationView } from './components/admin/ModuleConfigurationView';
-import { TestRequestsView } from './components/testRequests/TestRequestsView';
 import { AnalyticalResultsView } from './components/analyticalResults/AnalyticalResultsView';
 import { CoaView } from './components/coa/CoaView';
 import { PublicCoaVerificationView } from './components/coa/PublicCoaVerificationView';
@@ -60,7 +59,7 @@ const MainLayout: React.FC = () => {
       case 'lab-monitoring':
         return <LabMonitoringView />;
       case 'sample-receiving':
-        return <SampleReceivingView />;
+        return <SampleReceivingView initialTab="register" />;
       case 'material-inventory':
         return <MaterialInventoryView />;
       case 'equipment':
@@ -74,7 +73,7 @@ const MainLayout: React.FC = () => {
       case 'module-configuration':
         return <ModuleConfigurationView />;
       case 'test-requests':
-        return <TestRequestsView />;
+        return <SampleReceivingView initialTab="requests" />;
       case 'analytical-results':
         return <AnalyticalResultsView />;
       case 'certificate-of-analysis':

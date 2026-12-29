@@ -33,6 +33,7 @@ interface TestRequestDetailModalProps {
   onClose: () => void;
   onEdit: (record: TestRequestRecord) => void;
   permissions: TestRequestPermissionFlags;
+  hideSampleLink?: boolean;
 }
 
 export const TestRequestDetailModal: React.FC<TestRequestDetailModalProps> = ({
@@ -40,6 +41,7 @@ export const TestRequestDetailModal: React.FC<TestRequestDetailModalProps> = ({
   onClose,
   onEdit,
   permissions,
+  hideSampleLink,
 }) => {
   const { language, userProfile, saveTestRequest, setCurrentModule } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -267,16 +269,18 @@ export const TestRequestDetailModal: React.FC<TestRequestDetailModalProps> = ({
                 <h3 className="font-bold uppercase tracking-wider text-[11px] text-[#718096]">
                   {language === 'id' ? 'Referensi Sampel' : 'Linked Sample Reference'}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    setCurrentModule('sample-receiving');
-                  }}
-                  className="text-[11px] font-semibold text-[#12B8A6] hover:underline"
-                >
-                  {language === 'id' ? 'Lihat di Sample Mgmt →' : 'Open Sample Mgmt →'}
-                </button>
+                {!hideSampleLink && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      setCurrentModule('sample-receiving');
+                    }}
+                    className="text-[11px] font-semibold text-[#12B8A6] hover:underline"
+                  >
+                    {language === 'id' ? 'Lihat di Sample Mgmt →' : 'Open Sample Mgmt →'}
+                  </button>
+                )}
               </div>
               <dl className="grid grid-cols-2 gap-y-2 gap-x-3">
                 <div>

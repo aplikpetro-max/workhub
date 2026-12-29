@@ -535,12 +535,12 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     implementationStatus: 'production',
   },
 
-  // 3. LABORATORY MANAGEMENT (6)
+  // 3. LABORATORY MANAGEMENT
   {
     id: 'nav-sample-management',
-    labelId: 'Sampel Register',
+    labelId: 'Sample Management',
     labelEn: 'Sample Management',
-    titleId: 'Sampel Register',
+    titleId: 'Sample Management',
     titleEn: 'Sample Management',
     iconKey: 'sample-management',
     route: 'sample-receiving',
@@ -563,7 +563,7 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     groupId: 'laboratory-management',
     requiredPermission: 'lims.requests.view',
     moduleId: 'lims_test_requests',
-    visible: true,
+    visible: false,
     order: 20,
     isImplemented: true,
     implementationStatus: 'production',
@@ -1107,6 +1107,8 @@ export function resolveTenantNavigation(
 
   for (const item of PLATFORM_NAV_ITEMS) {
     if (!includeFoundations && !item.isImplemented) continue;
+    // Test Requests is consolidated into Sample Management (route kept for deep-links)
+    if (item.id === 'nav-test-requests') continue;
     if (seenRoutes.has(item.route)) continue;
 
     const itemOverride = scopedProfile?.items?.[item.id];

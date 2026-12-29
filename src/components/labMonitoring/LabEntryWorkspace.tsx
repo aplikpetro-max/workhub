@@ -758,7 +758,7 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
         updatedAt: nowIso,
       };
 
-      await saveSamplingPoint(record);
+      const syncResult = await saveSamplingPoint(record);
 
       const templateNotice =
         saveTemplateOption === 'save-default'
@@ -766,12 +766,15 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
           : saveTemplateOption === 'save-new'
           ? ` Template baru "${newTemplateName.trim()}" disimpan.`
           : '';
+      const registrationNotice = syncResult
+        ? ` Terhubung ke Sample Management (${syncResult.registerNo}) & Test Requests (${syncResult.requestNo}).`
+        : '';
 
       setLastSavedRecordId(record.id);
       setToastMsg(
         editingRecord
-          ? `Data "${record.sampleId}" (${record.samplingPoint}) berhasil diperbarui.`
-          : `Data "${record.sampleId}" (${record.samplingPoint}) berhasil disimpan ke database!${templateNotice}`
+          ? `Data "${record.sampleId}" (${record.samplingPoint}) berhasil diperbarui.${registrationNotice}`
+          : `Data "${record.sampleId}" (${record.samplingPoint}) berhasil disimpan ke database!${registrationNotice}${templateNotice}`
       );
 
       if (editingRecord && onCancelEdit) {
