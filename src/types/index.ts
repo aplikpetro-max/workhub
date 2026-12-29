@@ -425,6 +425,32 @@ export interface WeeklyReportRecord {
   updatedAt: string;
 }
 
+export type CertificateCategory =
+  | 'Safety & HSE'
+  | 'Competency / Technical'
+  | 'Laboratory / ISO'
+  | 'Marine / Offshore'
+  | 'Medical / MCU'
+  | 'Other';
+
+export interface UserCertificate {
+  id: string;
+  name: string;
+  category: CertificateCategory;
+  certificateNo?: string;
+  issuer: string;
+  issueDate: string; // YYYY-MM-DD
+  expiryDate?: string; // YYYY-MM-DD (omitted when isLifetime is true)
+  isLifetime?: boolean;
+  reminderDaysBefore?: number;
+  notes?: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserProfile {
   name: string;
   title: string;
@@ -432,6 +458,26 @@ export interface UserProfile {
   facility: string;
   badgeId: string;
   email: string;
+  // Extended identity (optional for full backward compatibility)
+  avatarDataUrl?: string;
+  phone?: string;
+  department?: string;
+  employeeType?: string;
+  joinDate?: string;
+  workLocation?: string;
+  rosterPattern?: string;
+  supervisorName?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  nationalIdNo?: string;
+  bloodType?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactRelation?: string;
+  emergencyContactPhone?: string;
+  bio?: string;
+  // Certificates & Validity
+  certificates?: UserCertificate[];
 }
 
 export interface DashboardStats {

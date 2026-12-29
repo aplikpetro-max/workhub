@@ -20,6 +20,7 @@ import {
   Users,
   ChevronDown,
   Settings,
+  UserCircle2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -375,9 +376,17 @@ export const Header: React.FC = () => {
             className="flex items-center gap-2 rounded-lg p-1 pl-1.5 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 transition-colors"
             aria-label="User Profile Menu"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#10172A] dark:bg-[#12B8A6]/20 text-white dark:text-[#21C7B7] text-xs font-bold font-mono">
-              {userInitials}
-            </div>
+            {userProfile?.avatarDataUrl ? (
+              <img
+                src={userProfile.avatarDataUrl}
+                alt={userProfile.name || 'User Avatar'}
+                className="h-8 w-8 rounded-full object-cover border border-[#E5EAF0] dark:border-slate-700"
+              />
+            ) : (
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#10172A] dark:bg-[#12B8A6]/20 text-white dark:text-[#21C7B7] text-xs font-bold font-mono">
+                {userInitials}
+              </div>
+            )}
             <div className="hidden xl:block text-left pr-1">
               <p className="text-xs font-semibold text-[#172033] dark:text-white leading-tight truncate max-w-[130px]">
                 {userProfile?.name || 'Aplik Sumas Arifin'}
@@ -403,6 +412,17 @@ export const Header: React.FC = () => {
                   </p>
                 )}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setCurrentModule('profile');
+                }}
+                className="flex w-full items-center gap-2.5 px-4 py-2.5 text-[13px] text-[#172033] dark:text-slate-200 hover:bg-[#F5F7FA] dark:hover:bg-slate-800 transition-colors border-b border-[#E5EAF0] dark:border-slate-800"
+              >
+                <UserCircle2 className="h-4 w-4 text-[#12B8A6]" />
+                <span>{language === 'id' ? 'Profil Pengguna & Sertifikat' : 'User Profile & Certificates'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

@@ -69,6 +69,7 @@ export type NavModule =
   | 'equipment'
   | 'hse'
   | 'meetings'
+  | 'profile'
   | 'settings'
   // New platform foundation routes
   | 'analytics-reports'
@@ -404,7 +405,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       pointList: SamplingPointGroup[],
       invList: MaterialInventoryRecord[],
       qcSampleList: QcSampleRecord[] = [],
-      qcBatchList: QcBatchRecord[] = []
+      qcBatchList: QcBatchRecord[] = [],
+      prof?: UserProfile
     ) => {
       const items: NotificationItem[] = [];
       const todayStr = getTodayDateStr();
@@ -596,6 +598,42 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           });
         });
 
+      // 8. User profile certificates expired or expiring soon
+      (prof?.certificates || []).forEach((cert) => {
+        if (cert.isLifetime || !cert.expiryDate) return;
+        const todayMs = new Date(`${todayStr}T00:00:00`).getTime();
+        const expMs = new Date(`${cert.expiryDate}T00:00:00`).getTime();
+        const diffDays = Math.round((expMs - todayMs) / (1000 * 60 * 60 * 24));
+        const warnDays = cert.reminderDaysBefore ?? 60;
+        if (diffDays < 0) {
+          items.push({
+            id: `notif-cert-exp-${cert.id}`,
+            type: 'critical',
+            title:
+              language === 'id'
+                ? 'Sertifikat Kedaluwarsa'
+                : 'Certificate Expired',
+            message: `${cert.name}${cert.issuer ? ` (${cert.issuer})` : ''} — ${cert.expiryDate}`,
+            targetModule: 'profile',
+            timestamp: cert.updatedAt || cert.createdAt,
+            read: false,
+          });
+        } else if (diffDays <= warnDays) {
+          items.push({
+            id: `notif-cert-warn-${cert.id}`,
+            type: 'warning',
+            title:
+              language === 'id'
+                ? `Sertifikat Segera Berakhir (${diffDays} hari)`
+                : `Certificate Expiring Soon (${diffDays}d)`,
+            message: `${cert.name}${cert.issuer ? ` (${cert.issuer})` : ''} — ${cert.expiryDate}`,
+            targetModule: 'profile',
+            timestamp: cert.updatedAt || cert.createdAt,
+            read: false,
+          });
+        }
+      });
+
       setNotifications(items);
     },
     [language]
@@ -747,7 +785,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setAnalyticsHistory(anHistoryList);
       setUserProfile(prof);
 
-      computeNotifications(fuList, labList, eqList, pointList, invList, qcSampList, qcBatchList);
+      computeNotifications(fuList, labList, eqList, pointList, invList, qcSampList, qcBatchList, prof);
     } catch (err) {
       console.error('[WorkHub 360] Error loading database data:', err);
     } finally {
@@ -1056,6 +1094,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const updateProfile = async (prof: UserProfile) => {
     await dbService.saveUserProfile(prof);
     setUserProfile(prof);
+    computeNotifications(followUps, labRecords, equipment, samplingPoints, materialInventory, qcSamples, qcBatches, prof);
   };
 
   const resetToDemo = async () => {

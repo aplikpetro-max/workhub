@@ -21,6 +21,7 @@ import { EquipmentView } from './components/equipment/EquipmentView';
 import { HSEView } from './components/hse/HSEView';
 import { MeetingsView } from './components/meetings/MeetingsView';
 import { SettingsView } from './components/settings/SettingsView';
+import { UserProfileView } from './components/profile/UserProfileView';
 import { ModuleFoundationView } from './components/foundation/ModuleFoundationView';
 import { ModuleConfigurationView } from './components/admin/ModuleConfigurationView';
 import { AnalyticalResultsView } from './components/analyticalResults/AnalyticalResultsView';
@@ -68,6 +69,8 @@ const MainLayout: React.FC = () => {
         return <HSEView />;
       case 'meetings':
         return <MeetingsView />;
+      case 'profile':
+        return <UserProfileView />;
       case 'settings':
         return <SettingsView />;
       case 'module-configuration':

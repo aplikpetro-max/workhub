@@ -26,6 +26,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   TestTubes,
+  UserCircle2,
   Users,
   Wrench,
   AlertOctagon,
@@ -65,6 +66,7 @@ export type NavIconKey =
   | 'form-builder'
   | 'workflow-builder'
   | 'dashboard-builder'
+  | 'user-profile'
   | 'settings';
 
 export const NAV_ICON_MAP: Record<NavIconKey, ComponentType<{ className?: string }>> = {
@@ -98,6 +100,7 @@ export const NAV_ICON_MAP: Record<NavIconKey, ComponentType<{ className?: string
   'form-builder': FormInput,
   'workflow-builder': GitBranch,
   'dashboard-builder': LayoutGrid,
+  'user-profile': UserCircle2,
   settings: Settings,
 };
 
@@ -938,6 +941,23 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     order: 60,
     isImplemented: true,
     implementationStatus: 'production',
+  },
+  {
+    id: 'nav-user-profile',
+    labelId: 'Profil Pengguna',
+    labelEn: 'User Profile',
+    titleId: 'Profil Pengguna',
+    titleEn: 'User Profile',
+    iconKey: 'user-profile',
+    route: 'profile',
+    groupId: 'system-administration',
+    requiredPermission: 'work.dashboard.view',
+    moduleId: 'core_profile',
+    visible: true,
+    order: 65,
+    isImplemented: true,
+    implementationStatus: 'production',
+    lockedVisible: true,
   },
   {
     id: 'nav-settings-backup',

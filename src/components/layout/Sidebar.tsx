@@ -13,6 +13,7 @@ import {
   getPendingLabApprovals,
 } from '../../utils/operations';
 import { isRecordExpired, isRecordWarning } from '../inventory/inventoryHelpers';
+import { getCertificateValidity } from '../profile/certificateHelpers';
 import {
   DEFAULT_ORGANIZATION_ID,
   NAV_CONFIG_UPDATED_EVENT,
@@ -269,6 +270,20 @@ export const Sidebar: React.FC = () => {
         missedSamplingCount > 0
           ? { count: missedSamplingCount, variant: 'warning' }
           : undefined,
+      profile: (() => {
+        const certs = userProfile?.certificates || [];
+        let expired = 0;
+        let expiring = 0;
+        for (const cert of certs) {
+          const v = getCertificateValidity(cert);
+          if (v.status === 'expired') expired += 1;
+          else if (v.status === 'expiring') expiring += 1;
+        }
+        const total = expired + expiring;
+        return total > 0
+          ? { count: total, variant: expired > 0 ? 'danger' : 'warning' }
+          : undefined;
+      })(),
     };
   }, [
     activities.length,
@@ -284,6 +299,7 @@ export const Sidebar: React.FC = () => {
     samplingPoints,
     samplingSchedules,
     testRequests,
+    userProfile?.certificates,
   ]);
 
   const toggleGroup = (groupId: NavGroupId) => {
@@ -550,23 +566,31 @@ export const Sidebar: React.FC = () => {
           })}
         </nav>
 
-        {/* Footer: Logged-in User Profile & Settings */}
+        {/* Footer: Logged-in User Profile */}
         <div className="shrink-0 border-t border-white/[0.07] p-2.5">
           <button
             type="button"
-            onClick={() => handleSelectRoute('settings')}
+            onClick={() => handleSelectRoute('profile')}
             className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-white/[0.06] ${
               collapsed ? 'justify-center' : ''
             }`}
             title={
               collapsed
-                ? `${userProfile?.name || 'WorkHub User'} · Settings & Backup`
+                ? `${userProfile?.name || 'WorkHub User'} · Profil Pengguna`
                 : undefined
             }
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#12B8A6]/20 border border-[#12B8A6]/35 text-[#21C7B7] text-xs font-bold font-mono">
-              {userInitials}
-            </div>
+            {userProfile?.avatarDataUrl ? (
+              <img
+                src={userProfile.avatarDataUrl}
+                alt={userProfile.name || 'User Avatar'}
+                className="h-8 w-8 shrink-0 rounded-full object-cover border border-[#12B8A6]/45"
+              />
+            ) : (
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#12B8A6]/20 border border-[#12B8A6]/35 text-[#21C7B7] text-xs font-bold font-mono">
+                {userInitials}
+              </div>
+            )}
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-semibold text-white">

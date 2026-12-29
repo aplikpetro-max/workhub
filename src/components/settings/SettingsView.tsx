@@ -29,6 +29,7 @@ export const SettingsView: React.FC = () => {
     toggleTheme,
     language,
     setLanguage,
+    setCurrentModule,
   } = useApp();
 
   // Profile Form States
@@ -49,12 +50,14 @@ export const SettingsView: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     await updateProfile({
+      ...userProfile,
       name,
       title,
       company,
       facility,
       badgeId,
       email,
+      certificates: userProfile.certificates || [],
     });
     setProfileSavedToast(true);
     setTimeout(() => setProfileSavedToast(false), 2500);
@@ -130,18 +133,27 @@ export const SettingsView: React.FC = () => {
 
       {/* Profile Card */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
-        <div className="flex items-center gap-2.5 mb-4">
-          <User className="h-5 w-5 text-teal-500" />
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              {language === 'id' ? 'Profil Pengguna & Penandatangan Laporan' : 'Specialist Profile & Report Author'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {language === 'id'
-                ? 'Identitas resmi yang akan tercetak otomatis pada highlight mingguan dan log aktivitas.'
-                : 'Official identity that appears on weekly highlight reports and work logs.'}
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <User className="h-5 w-5 text-teal-500" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                {language === 'id' ? 'Profil Pengguna & Penandatangan Laporan' : 'Specialist Profile & Report Author'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {language === 'id'
+                  ? 'Identitas resmi yang akan tercetak otomatis pada highlight mingguan dan log aktivitas.'
+                  : 'Official identity that appears on weekly highlight reports and work logs.'}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setCurrentModule('profile')}
+            className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-lg border border-teal-500/30 bg-teal-50 dark:bg-teal-500/10 px-3 py-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-500/20 transition-colors"
+          >
+            {language === 'id' ? 'Buka Profil Lengkap & Sertifikat →' : 'Open Full Profile & Certificates →'}
+          </button>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-4">

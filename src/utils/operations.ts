@@ -241,6 +241,16 @@ export const MODULE_META_MAP: Partial<Record<NavModule, ModuleMeta>> = {
     titleId: 'HSE & Safety',
     titleEn: 'HSE & Safety',
   },
+  profile: {
+    id: 'profile',
+    groupId: 'admin',
+    groupLabelId: 'Administrasi Sistem',
+    groupLabelEn: 'System Administration',
+    labelId: 'Profil Pengguna',
+    labelEn: 'User Profile',
+    titleId: 'Profil Pengguna',
+    titleEn: 'User Profile',
+  },
   settings: {
     id: 'settings',
     groupId: 'admin',
