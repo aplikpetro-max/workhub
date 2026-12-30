@@ -329,15 +329,25 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
       case 'Pending Registration':
         return 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300';
       case 'Registered':
+      case 'Received':
+      case 'Awaiting Testing':
         return 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-300';
+      case 'Accepted':
+        return 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-200 dark:border-cyan-500/30 text-cyan-700 dark:text-cyan-300';
       case 'In Analysis':
+      case 'Partially Tested':
         return 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300';
+      case 'Testing Completed':
       case 'Completed':
+      case 'Reported':
         return 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300';
+      case 'Selected for Reporting':
       case 'Dispatched':
         return 'bg-teal-50 dark:bg-teal-500/15 border-teal-200 dark:border-teal-500/30 text-teal-700 dark:text-teal-300';
       case 'Delivered':
         return 'bg-orange-50 dark:bg-orange-500/15 border-orange-200 dark:border-orange-500/30 text-orange-700 dark:text-orange-300';
+      case 'Archived':
+        return 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
       case 'Rejected':
         return 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300';
     }
@@ -654,10 +664,18 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
               <option value="ALL">Semua Status</option>
               <option value="Pending Registration">Pending Registration</option>
               <option value="Registered">Registered</option>
+              <option value="Received">Received</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Awaiting Testing">Awaiting Testing</option>
               <option value="In Analysis">In Analysis</option>
+              <option value="Partially Tested">Partially Tested</option>
+              <option value="Testing Completed">Testing Completed</option>
               <option value="Completed">Completed</option>
+              <option value="Selected for Reporting">Selected for Reporting</option>
+              <option value="Reported">Reported</option>
               <option value="Dispatched">Dispatched</option>
               <option value="Delivered">Delivered</option>
+              <option value="Archived">Archived</option>
               <option value="Rejected">Rejected</option>
             </select>
 
@@ -808,9 +826,9 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
                                   </button>
                                 )
                               )}
-                              {linkedSp && (
+                              {(linkedSp || s.classification) && (
                                 <span className="rounded bg-teal-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-teal-700 dark:text-teal-300">
-                                  {linkedSp.jobType === 'Additional Job' ? 'Additional' : 'Routine'}
+                                  {s.classification || (linkedSp?.jobType === 'Additional Job' ? 'Non-Routine' : 'Routine')}
                                 </span>
                               )}
                             </div>
@@ -893,10 +911,18 @@ export const SampleReceivingView: React.FC<SampleReceivingViewProps> = ({
                               >
                                 <option value="Pending Registration">Pending Registration</option>
                                 <option value="Registered">Registered</option>
+                                <option value="Received">Received</option>
+                                <option value="Accepted">Accepted</option>
+                                <option value="Awaiting Testing">Awaiting Testing</option>
                                 <option value="In Analysis">In Analysis</option>
+                                <option value="Partially Tested">Partially Tested</option>
+                                <option value="Testing Completed">Testing Completed</option>
                                 <option value="Completed">Completed</option>
+                                <option value="Selected for Reporting">Selected for Reporting</option>
+                                <option value="Reported">Reported</option>
                                 <option value="Dispatched">Dispatched</option>
                                 <option value="Delivered">Delivered</option>
+                                <option value="Archived">Archived</option>
                                 <option value="Rejected">Rejected</option>
                               </select>
                               {primaryTr && (

@@ -260,9 +260,16 @@ export function getCoaEligibleSampleGroups(
     const sp = first.samplingPointGroup;
     const sr = first.linkedSampleReceiving;
     const tr = first.linkedTestRequest;
-    const existingCount = existingCoas.filter(
-      (c) => c.sampleSnapshot.samplingPointId === spId || c.sampleSnapshot.sampleId === first.sampleId
-    ).length;
+    const existingCount = existingCoas.filter((c) => {
+      if (c.sampleSnapshot.samplingPointId === spId || c.sampleSnapshot.sampleId === first.sampleId) {
+        return true;
+      }
+      return Boolean(
+        c.additionalSampleSnapshots?.some(
+          (s) => s.samplingPointId === spId || s.sampleId === first.sampleId
+        )
+      );
+    }).length;
 
     groups.push({
       samplingPointId: spId,
@@ -293,12 +300,21 @@ export function getCoaStatusBadgeClasses(status: CoaStatus): string {
     case 'Amended':
     case 'Reissued':
       return 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-300';
+    case 'Approved':
     case 'Ready to Issue':
       return 'bg-teal-50 dark:bg-teal-500/15 border-teal-200 dark:border-teal-500/30 text-teal-700 dark:text-teal-300';
+    case 'Awaiting Final Approval':
     case 'Awaiting Approval':
       return 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300';
+    case 'Awaiting Review':
+    case 'Under Review':
+      return 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300';
+    case 'Revision Required':
+      return 'bg-orange-50 dark:bg-orange-500/15 border-orange-200 dark:border-orange-500/30 text-orange-700 dark:text-orange-300';
+    case 'Rejected':
     case 'Cancelled':
       return 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300';
+    case 'Draft':
     default:
       return 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
   }

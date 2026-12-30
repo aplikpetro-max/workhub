@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, PackageCheck, Plus } from 'lucide-react';
 import {
+  SampleClassification,
   SampleReceivingCondition,
   SampleReceivingPriority,
   SampleReceivingRecord,
@@ -88,6 +89,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
   const [requestedParameters, setRequestedParameters] = useState<string[]>([]);
   const [customParam, setCustomParam] = useState('');
   const [priority, setPriority] = useState<SampleReceivingPriority>('Routine');
+  const [classification, setClassification] = useState<SampleClassification>('Routine');
   const [status, setStatus] = useState<SampleReceivingStatus>('Registered');
   const [remarks, setRemarks] = useState('');
   const [autoCreateRequest, setAutoCreateRequest] = useState(true);
@@ -116,6 +118,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
       setStorageLocation(itemToEdit.storageLocation || '');
       setRequestedParameters(itemToEdit.requestedParameters || []);
       setPriority(itemToEdit.priority);
+      setClassification(itemToEdit.classification || (itemToEdit.priority === 'Routine' ? 'Routine' : 'Non-Routine'));
       setStatus(itemToEdit.status);
       setRemarks(itemToEdit.remarks || '');
       setCustomParam('');
@@ -143,6 +146,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
       setStorageLocation('Cooler Box Biru');
       setRequestedParameters([]);
       setPriority('Routine');
+      setClassification('Routine');
       setStatus('Registered');
       setRemarks('');
       setCustomParam('');
@@ -195,6 +199,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
       storageLocation: storageLocation.trim() || undefined,
       requestedParameters,
       priority,
+      classification,
       status,
       remarks: remarks.trim() || undefined,
       linkedSamplingPointId: itemToEdit?.linkedSamplingPointId,
@@ -322,7 +327,7 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3.5">
             <div>
               <label className={labelClass}>No. Register Lab *</label>
               <input
@@ -344,6 +349,21 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
               />
             </div>
             <div>
+              <label className={labelClass}>Klasifikasi *</label>
+              <select
+                value={classification}
+                onChange={(e) => setClassification(e.target.value as SampleClassification)}
+                className={inputClass}
+              >
+                <option value="Routine">Routine</option>
+                <option value="Non-Routine">Non-Routine</option>
+                <option value="Additional">Additional</option>
+                <option value="Customer">Customer</option>
+                <option value="Internal">Internal</option>
+                <option value="QC">QC</option>
+              </select>
+            </div>
+            <div>
               <label className={labelClass}>Status *</label>
               <select
                 value={status}
@@ -352,10 +372,18 @@ export const SampleReceivingModal: React.FC<SampleReceivingModalProps> = ({
               >
                 <option value="Pending Registration">Pending Registration</option>
                 <option value="Registered">Registered</option>
+                <option value="Received">Received</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Awaiting Testing">Awaiting Testing</option>
                 <option value="In Analysis">In Analysis</option>
+                <option value="Partially Tested">Partially Tested</option>
+                <option value="Testing Completed">Testing Completed</option>
                 <option value="Completed">Completed</option>
+                <option value="Selected for Reporting">Selected for Reporting</option>
+                <option value="Reported">Reported</option>
                 <option value="Dispatched">Dispatched</option>
                 <option value="Delivered">Delivered</option>
+                <option value="Archived">Archived</option>
                 <option value="Rejected">Rejected</option>
               </select>
             </div>

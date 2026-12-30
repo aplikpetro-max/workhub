@@ -606,23 +606,6 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     linkedExistingRoute: 'lab-monitoring',
   },
   {
-    id: 'nav-qc-management',
-    labelId: 'QC Management',
-    labelEn: 'QC Management',
-    titleId: 'QC Management',
-    titleEn: 'QC Management',
-    iconKey: 'qc-management',
-    route: 'qc-management',
-    groupId: 'laboratory-management',
-    requiredPermission: 'lims.qc.view',
-    moduleId: 'lims_qc',
-    visible: true,
-    order: 50,
-    isImplemented: true,
-    implementationStatus: 'production',
-    linkedExistingRoute: 'lab-monitoring',
-  },
-  {
     id: 'nav-coa',
     labelId: 'Certificate of Analysis',
     labelEn: 'Certificate of Analysis',
@@ -634,10 +617,27 @@ export const PLATFORM_NAV_ITEMS: readonly NavItemConfig[] = [
     requiredPermission: 'lims.coa.view',
     moduleId: 'lims_coa',
     visible: true,
-    order: 60,
+    order: 50,
     isImplemented: true,
     implementationStatus: 'production',
     linkedExistingRoute: 'analytical-results',
+  },
+  {
+    id: 'nav-qc-management',
+    labelId: 'QC Management',
+    labelEn: 'QC Management',
+    titleId: 'QC Management',
+    titleEn: 'QC Management',
+    iconKey: 'qc-management',
+    route: 'qc-management',
+    groupId: 'laboratory-management',
+    requiredPermission: 'lims.qc.view',
+    moduleId: 'lims_qc',
+    visible: true,
+    order: 60,
+    isImplemented: true,
+    implementationStatus: 'production',
+    linkedExistingRoute: 'lab-monitoring',
   },
 
   // 4. LABORATORY RESOURCES (4)
@@ -1196,13 +1196,25 @@ export function resolveTenantNavigation(
   return Array.from(groupsMap.values())
     .filter((g) => g.visible && g.items.length > 0)
     .sort((a, b) => a.order - b.order)
-    .map((g) => ({
-      id: g.config.id,
-      label: g.label,
-      order: g.order,
-      defaultCollapsed: Boolean(g.config.defaultCollapsed),
-      items: g.items.sort((a, b) => a.order - b.order),
-    }));
+    .map((g) => {
+      const sorted = [...g.items].sort((a, b) => a.order - b.order);
+      // Enforce V2.0 LIMS workflow invariant: QC Management always appears below Certificate of Analysis
+      if (g.config.id === 'laboratory-management') {
+        const coaIdx = sorted.findIndex((i) => i.id === 'nav-coa');
+        const qcIdx = sorted.findIndex((i) => i.id === 'nav-qc-management');
+        if (coaIdx > -1 && qcIdx > -1 && qcIdx < coaIdx) {
+          const [qcItem] = sorted.splice(qcIdx, 1);
+          sorted.splice(coaIdx, 0, qcItem);
+        }
+      }
+      return {
+        id: g.config.id,
+        label: g.label,
+        order: g.order,
+        defaultCollapsed: Boolean(g.config.defaultCollapsed),
+        items: sorted,
+      };
+    });
 }
 
 /**

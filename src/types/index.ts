@@ -206,6 +206,7 @@ export interface SamplingPointGroup {
   sourceImageUrl?: string; // photo/scan of test sheet
   imageAttachment?: string; // base64 or url of uploaded logsheet
   approvals?: ReportApprovals;
+  linkedSampleReceivingId?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -591,11 +592,27 @@ export interface ManifestRecord {
 export type SampleReceivingStatus =
   | 'Pending Registration'
   | 'Registered'
+  | 'Received'
+  | 'Accepted'
+  | 'Awaiting Testing'
   | 'In Analysis'
+  | 'Partially Tested'
+  | 'Testing Completed'
   | 'Completed'
+  | 'Selected for Reporting'
+  | 'Reported'
   | 'Dispatched'
   | 'Delivered'
+  | 'Archived'
   | 'Rejected';
+
+export type SampleClassification =
+  | 'Routine'
+  | 'Non-Routine'
+  | 'Additional'
+  | 'Customer'
+  | 'Internal'
+  | 'QC';
 
 export type SampleReceivingCondition =
   | 'OK'
@@ -629,6 +646,8 @@ export interface SampleReceivingRecord {
   requestedParameters: string[];
   priority: SampleReceivingPriority;
   status: SampleReceivingStatus;
+  classification?: SampleClassification;
+  sampleCategory?: string;
   remarks?: string;
   linkedSamplingPointId?: string;
   createdAt: string;
@@ -893,11 +912,17 @@ export interface LimsAuditLogEntry {
 // ============================================================
 export type CoaStatus =
   | 'Draft'
+  | 'Awaiting Review'
+  | 'Under Review'
+  | 'Revision Required'
+  | 'Awaiting Final Approval'
   | 'Awaiting Approval'
+  | 'Approved'
   | 'Ready to Issue'
   | 'Issued'
   | 'Amended'
   | 'Reissued'
+  | 'Rejected'
   | 'Cancelled';
 
 export type CoaResetRule = 'yearly' | 'monthly' | 'never';
@@ -1039,6 +1064,8 @@ export interface CoaDocument {
   // Immutable snapshots captured at generation/issue time
   companySnapshot: CoaCompanySnapshot;
   sampleSnapshot: CoaSampleSnapshot;
+  /** Optional multi-sample report snapshots (primary sample stays in sampleSnapshot for backward compatibility) */
+  additionalSampleSnapshots?: CoaSampleSnapshot[];
   resultsSnapshot: CoaResultSnapshot[];
   authorizationSnapshot: CoaAuthorizationSnapshot;
   displayOptionsSnapshot: CoaDisplayOptions;

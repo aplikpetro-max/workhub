@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { CoaDocument, CoaDistributionLog } from '../../types';
+import { CoaDocument, CoaDistributionLog, CoaStatus } from '../../types';
 import { DEFAULT_ORGANIZATION_ID } from '../../config/navigationConfig';
 import { allocateNextCoaNumber } from '../../services/db';
 import {
@@ -84,6 +84,7 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
   const [revChangedInfo, setRevChangedInfo] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [showCancelBox, setShowCancelBox] = useState(false);
+  const [workflowRemarks, setWorkflowRemarks] = useState('');
   const [qcHoldOverrideReason, setQcHoldOverrideReason] = useState('');
 
   const [isWorking, setIsWorking] = useState(false);
@@ -97,6 +98,7 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
     setSuccessMsg(null);
     setShowCancelBox(false);
     setCancelReason('');
+    setWorkflowRemarks('');
     setQcHoldOverrideReason('');
     setRevReason('');
     setRevChangedInfo('');
@@ -127,16 +129,32 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
       return eq?.id || '';
     })
     .filter(Boolean);
-  const qcHoldImpact = getActiveQcHoldImpactForSample(
-    {
-      samplingPointId: coa.sampleSnapshot.samplingPointId,
-      sampleId: coa.sampleSnapshot.sampleId,
-      methods: coa.resultsSnapshot.map((r) => r.method).filter(Boolean),
-      instrumentIds: matchedInstrumentIds,
-    },
-    qcBatches,
-    qcSettings
-  );
+  const allSnapshots = [coa.sampleSnapshot, ...(coa.additionalSampleSnapshots || [])];
+  const qcHoldReasonsSet = new Set<string>();
+  const qcBlockingBatchIds = new Set<string>();
+  let qcHoldIsHeld = false;
+  for (const snap of allSnapshots) {
+    const impact = getActiveQcHoldImpactForSample(
+      {
+        samplingPointId: snap.samplingPointId,
+        sampleId: snap.sampleId,
+        methods: coa.resultsSnapshot.map((r) => r.method).filter(Boolean),
+        instrumentIds: matchedInstrumentIds,
+      },
+      qcBatches,
+      qcSettings
+    );
+    if (impact.isHeld) {
+      qcHoldIsHeld = true;
+      impact.reasons.forEach((r) => qcHoldReasonsSet.add(allSnapshots.length > 1 ? `[${snap.sampleId}] ${r}` : r));
+      impact.blockingBatches.forEach((b) => qcBlockingBatchIds.add(b.id));
+    }
+  }
+  const qcHoldImpact = {
+    isHeld: qcHoldIsHeld,
+    reasons: Array.from(qcHoldReasonsSet),
+    blockingBatchIds: Array.from(qcBlockingBatchIds),
+  };
   const canOverrideQcHold =
     Boolean(qcSettings?.allowManagerCoaHoldOverride) && qcPermissions.canRelease;
   const isIssuanceBlockedByQcHold =
@@ -156,21 +174,46 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
     });
   };
 
-  const handleApproveReadyToIssue = async () => {
-    if (!permissions.canApprove) return;
+  const handleWorkflowTransition = async (
+    nextStatus: CoaStatus,
+    actionCode: string,
+    summary: string,
+    options?: {
+      requireRemarks?: boolean;
+      recordReviewer?: boolean;
+      recordManager?: boolean;
+    }
+  ) => {
+    const remarks = workflowRemarks.trim();
+    if (options?.requireRemarks && !remarks) {
+      setErrorMsg('Please enter remarks or reason in the workflow notes box before continuing.');
+      return;
+    }
     setIsWorking(true);
     setErrorMsg(null);
     try {
+      const now = new Date().toISOString();
+      const nextAuth = { ...coa.authorizationSnapshot };
+      if (options?.recordReviewer) {
+        nextAuth.reviewedBy = actor;
+        nextAuth.reviewedAt = now;
+        nextAuth.reviewSignatureRef = generateSignatureRef('REV');
+      }
+      if (options?.recordManager) {
+        nextAuth.authorizedBy = actor;
+        nextAuth.authorizedAt = now;
+        nextAuth.coaSignatureRef = nextAuth.coaSignatureRef || generateSignatureRef('COA');
+      }
+      const nextInternalNotes = remarks
+        ? [coa.internalNotes, `[${nextStatus} · ${actor}] ${remarks}`].filter(Boolean).join('\n')
+        : coa.internalNotes;
+
       const updated: CoaDocument = {
         ...coa,
-        status: 'Ready to Issue',
-        authorizationSnapshot: {
-          ...coa.authorizationSnapshot,
-          authorizedBy: actor,
-          authorizedAt: new Date().toISOString(),
-          coaSignatureRef: coa.authorizationSnapshot.coaSignatureRef || generateSignatureRef('COA'),
-        },
-        updatedAt: new Date().toISOString(),
+        status: nextStatus,
+        authorizationSnapshot: nextAuth,
+        internalNotes: nextInternalNotes,
+        updatedAt: now,
       };
       await saveCoaDocument(updated);
       await syncPublicVerificationToServer(
@@ -183,21 +226,36 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
         entityType: 'coa_document',
         entityId: updated.id,
         entityLabel: `${updated.certificateNo} (v${updated.version})`,
-        action: 'APPROVE_COA',
+        action: actionCode,
         actor,
         actorEmail: actorEmail || undefined,
         previousState: coa.status,
-        newState: 'Ready to Issue',
-        details: 'COA authorized by Laboratory Manager and ready to issue.',
-        signatureRef: updated.authorizationSnapshot.coaSignatureRef,
+        newState: nextStatus,
+        details: remarks ? `${summary} Remarks: ${remarks}` : summary,
+        signatureRef: options?.recordManager
+          ? updated.authorizationSnapshot.coaSignatureRef
+          : options?.recordReviewer
+          ? updated.authorizationSnapshot.reviewSignatureRef
+          : undefined,
       });
+      setWorkflowRemarks('');
       onSelectCoa(updated);
-      flash('COA approved and marked Ready to Issue.');
+      flash(summary);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Approval failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Status transition failed.');
     } finally {
       setIsWorking(false);
     }
+  };
+
+  const handleApproveReadyToIssue = async () => {
+    if (!permissions.canApprove) return;
+    await handleWorkflowTransition(
+      'Ready to Issue',
+      'APPROVE_COA',
+      'COA authorized by Laboratory Manager and marked Ready to Issue.',
+      { recordManager: true }
+    );
   };
 
   const handleIssueCoa = async () => {
@@ -601,7 +659,11 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
               )}
             </div>
             <p className="mt-1 text-[11px] text-[#718096]">
-              Sample {coa.sampleSnapshot.sampleId} · Customer: {coa.sampleSnapshot.customer} · SHA-256: <span className="font-mono">{coa.pdfChecksum || '-'}</span>
+              Sample {coa.sampleSnapshot.sampleId}
+              {coa.additionalSampleSnapshots && coa.additionalSampleSnapshots.length > 0
+                ? ` + ${coa.additionalSampleSnapshots.length} more sample(s)`
+                : ''}{' '}
+              · Customer: {coa.sampleSnapshot.customer} · SHA-256: <span className="font-mono">{coa.pdfChecksum || '-'}</span>
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-[#718096] hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -637,17 +699,101 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(coa.status === 'Draft' || coa.status === 'Awaiting Approval') && permissions.canApprove && (
+            {(coa.status === 'Draft' || coa.status === 'Revision Required') && (
               <button
                 type="button"
                 disabled={isWorking}
-                onClick={handleApproveReadyToIssue}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0d645d]"
+                onClick={() =>
+                  handleWorkflowTransition(
+                    'Awaiting Review',
+                    'SUBMIT_COA_FOR_REVIEW',
+                    'Certificate submitted for Reviewer verification.'
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
               >
-                <ShieldCheck className="h-3.5 w-3.5" /> Approve (Ready to Issue)
+                <Send className="h-3.5 w-3.5" /> Submit for Review
               </button>
             )}
-            {coa.status === 'Ready to Issue' && permissions.canIssue && (
+            {(coa.status === 'Awaiting Review' || coa.status === 'Under Review') && (
+              <>
+                {coa.status === 'Awaiting Review' && (
+                  <button
+                    type="button"
+                    disabled={isWorking}
+                    onClick={() =>
+                      handleWorkflowTransition(
+                        'Under Review',
+                        'START_COA_REVIEW',
+                        'Certificate review started.'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                  >
+                    Start Review
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isWorking}
+                  onClick={() =>
+                    handleWorkflowTransition(
+                      'Revision Required',
+                      'RETURN_COA_FOR_REVISION',
+                      'Certificate returned for revision.',
+                      { requireRemarks: true }
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 px-2.5 py-1.5 text-xs font-semibold text-orange-700 dark:text-orange-300"
+                >
+                  Return for Revision
+                </button>
+                <button
+                  type="button"
+                  disabled={isWorking}
+                  onClick={() =>
+                    handleWorkflowTransition(
+                      'Awaiting Final Approval',
+                      'REVIEW_APPROVE_COA',
+                      'Reviewer approved certificate and escalated to Laboratory Manager.',
+                      { recordReviewer: true }
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0d645d]"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" /> Approve Review
+                </button>
+              </>
+            )}
+            {(coa.status === 'Awaiting Final Approval' || coa.status === 'Awaiting Approval') &&
+              permissions.canApprove && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isWorking}
+                    onClick={() =>
+                      handleWorkflowTransition(
+                        'Rejected',
+                        'REJECT_COA',
+                        'Certificate rejected by Laboratory Manager.',
+                        { requireRemarks: true }
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                  >
+                    <Ban className="h-3.5 w-3.5" /> Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isWorking}
+                    onClick={handleApproveReadyToIssue}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0d645d]"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> Final Approve
+                  </button>
+                </>
+              )}
+            {(coa.status === 'Approved' || coa.status === 'Ready to Issue') && permissions.canIssue && (
               <button
                 type="button"
                 disabled={isWorking || isIssuanceBlockedByQcHold}
@@ -688,6 +834,19 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
             <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 px-3.5 py-2.5 text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{successMsg}</span>
+            </div>
+          )}
+          {!isOfficial && coa.status !== 'Cancelled' && coa.status !== 'Rejected' && (
+            <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/70 dark:bg-slate-900/40 p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <div className="text-[11px] font-semibold text-[#718096] shrink-0">
+                Workflow Stage: <span className="text-[#172033] dark:text-white">Analyst → Reviewer → Lab Manager → Issued</span>
+              </div>
+              <input
+                value={workflowRemarks}
+                onChange={(e) => setWorkflowRemarks(e.target.value)}
+                placeholder="Remarks / revision or rejection reason (required for Return / Reject)..."
+                className="flex-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-[11px]"
+              />
             </div>
           )}
           {qcHoldImpact.isHeld && (
@@ -764,6 +923,23 @@ export const CoaDetailModal: React.FC<CoaDetailModalProps> = ({
                 <div><span className="text-[#718096] block">Received Date</span><strong>{coa.sampleSnapshot.receivedDate}</strong></div>
                 <div><span className="text-[#718096] block">Condition</span><strong>{coa.sampleSnapshot.sampleCondition}</strong></div>
               </div>
+              {coa.additionalSampleSnapshots && coa.additionalSampleSnapshots.length > 0 && (
+                <div className="rounded-lg border border-[#E5EAF0] bg-[#F5F7FA]/60 p-3 text-[11px] space-y-1.5">
+                  <div className="font-bold text-[#172033]">
+                    Additional Included Samples ({coa.additionalSampleSnapshots.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {coa.additionalSampleSnapshots.map((s) => (
+                      <span
+                        key={s.samplingPointId}
+                        className="rounded border border-[#E5EAF0] bg-white px-2 py-1 font-mono text-[10px]"
+                      >
+                        {s.sampleId} · {s.samplingPoint} · {s.sampleType} ({s.samplingDate})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Approved Results Table */}
               <div className="overflow-x-auto">

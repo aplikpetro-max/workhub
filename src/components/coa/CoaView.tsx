@@ -103,31 +103,51 @@ export const CoaView: React.FC = () => {
     [selectedCoaId, coaDocuments]
   );
 
+  const isAwaitingStage = (status: CoaDocument['status']) =>
+    status === 'Draft' ||
+    status === 'Awaiting Review' ||
+    status === 'Under Review' ||
+    status === 'Revision Required' ||
+    status === 'Awaiting Final Approval' ||
+    status === 'Awaiting Approval';
+
+  const isReadyStage = (status: CoaDocument['status']) =>
+    status === 'Approved' || status === 'Ready to Issue';
+
   const kpis = useMemo(
     () => ({
       total: coaDocuments.length,
-      awaiting: coaDocuments.filter((d) => d.status === 'Awaiting Approval' || d.status === 'Draft').length,
-      ready: coaDocuments.filter((d) => d.status === 'Ready to Issue').length,
+      awaiting: coaDocuments.filter((d) => isAwaitingStage(d.status)).length,
+      ready: coaDocuments.filter((d) => isReadyStage(d.status)).length,
       issued: coaDocuments.filter((d) => d.status === 'Issued').length,
       revised: coaDocuments.filter((d) => d.status === 'Amended' || d.status === 'Reissued' || d.version > 1).length,
-      cancelled: coaDocuments.filter((d) => d.status === 'Cancelled').length,
+      cancelled: coaDocuments.filter((d) => d.status === 'Cancelled' || d.status === 'Rejected').length,
     }),
     [coaDocuments]
   );
 
   const filteredCoas = useMemo(() => {
     return coaDocuments.filter((c) => {
-      if (activeTab === 'awaiting' && c.status !== 'Awaiting Approval' && c.status !== 'Draft') return false;
-      if (activeTab === 'ready' && c.status !== 'Ready to Issue') return false;
+      if (activeTab === 'awaiting' && !isAwaitingStage(c.status)) return false;
+      if (activeTab === 'ready' && !isReadyStage(c.status)) return false;
       if (activeTab === 'issued' && c.status !== 'Issued' && c.status !== 'Amended' && c.status !== 'Reissued') return false;
       if (activeTab === 'register' && statusFilter !== 'ALL' && c.status !== statusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
+        const extraMatch = Boolean(
+          c.additionalSampleSnapshots?.some(
+            (s) =>
+              s.sampleId.toLowerCase().includes(q) ||
+              s.customer.toLowerCase().includes(q) ||
+              s.samplingPoint.toLowerCase().includes(q)
+          )
+        );
         return (
           c.certificateNo.toLowerCase().includes(q) ||
           c.sampleSnapshot.sampleId.toLowerCase().includes(q) ||
           c.sampleSnapshot.customer.toLowerCase().includes(q) ||
-          c.sampleSnapshot.samplingPoint.toLowerCase().includes(q)
+          c.sampleSnapshot.samplingPoint.toLowerCase().includes(q) ||
+          extraMatch
         );
       }
       return true;
@@ -206,10 +226,20 @@ export const CoaView: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-2.5">
-                    <div className="font-semibold text-[#172033] dark:text-white">{c.sampleSnapshot.sampleId}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#172033] dark:text-white">
+                      <span>{c.sampleSnapshot.sampleId}</span>
+                      {c.additionalSampleSnapshots && c.additionalSampleSnapshots.length > 0 && (
+                        <span className="rounded bg-teal-50 dark:bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E] dark:text-teal-300">
+                          +{c.additionalSampleSnapshots.length} sample(s)
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-[#718096]">{c.sampleSnapshot.customer} · {c.sampleSnapshot.sampleType}</div>
                   </td>
-                  <td className="px-4 py-2.5 font-mono">{c.resultsSnapshot.length} approved</td>
+                  <td className="px-4 py-2.5 font-mono">
+                    {c.resultsSnapshot.length}{' '}
+                    {isAwaitingStage(c.status) || c.status === 'Rejected' ? 'param(s)' : 'approved'}
+                  </td>
                   <td className="px-4 py-2.5 font-mono text-[#718096]">{c.issueDate || 'Pending'}</td>
                   <td className="px-4 py-2.5">
                     <span className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCoaStatusBadgeClasses(c.status)}`}>
@@ -349,7 +379,7 @@ export const CoaView: React.FC = () => {
         </div>
         <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-3.5">
           <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#E05252]">
-            <span>Cancelled</span><Ban className="h-3.5 w-3.5" />
+            <span>Cancelled / Rej.</span><Ban className="h-3.5 w-3.5" />
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-[#E05252]">{kpis.cancelled}</div>
         </div>
@@ -424,7 +454,7 @@ export const CoaView: React.FC = () => {
               Pending Certificate Approvals
             </h3>
             {renderCoaTable(
-              coaDocuments.filter((c) => c.status === 'Awaiting Approval' || c.status === 'Draft').slice(0, 5),
+              coaDocuments.filter((c) => isAwaitingStage(c.status)).slice(0, 5),
               'No certificates awaiting approval.'
             )}
           </div>
@@ -496,11 +526,17 @@ export const CoaView: React.FC = () => {
               >
                 <option value="ALL">All Statuses</option>
                 <option value="Draft">Draft</option>
+                <option value="Awaiting Review">Awaiting Review</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Revision Required">Revision Required</option>
+                <option value="Awaiting Final Approval">Awaiting Final Approval</option>
                 <option value="Awaiting Approval">Awaiting Approval</option>
+                <option value="Approved">Approved</option>
                 <option value="Ready to Issue">Ready to Issue</option>
                 <option value="Issued">Issued</option>
                 <option value="Amended">Amended</option>
                 <option value="Reissued">Reissued</option>
+                <option value="Rejected">Rejected</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
             )}

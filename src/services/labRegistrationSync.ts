@@ -243,6 +243,9 @@ function areTrParamsEqual(
 }
 
 const PRESERVED_SR_STATUSES = new Set<SampleReceivingStatus>([
+  'Selected for Reporting',
+  'Reported',
+  'Archived',
   'Dispatched',
   'Delivered',
   'Rejected',

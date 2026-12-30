@@ -110,6 +110,9 @@ export const QcManagementView: React.FC = () => {
     qcProficiencyTests,
     followUps,
     equipment,
+    coaDocuments,
+    samplingPoints,
+    sampleReceivings,
     limsAuditLogs,
     userProfile,
     saveQcSample,
@@ -342,6 +345,106 @@ export const QcManagementView: React.FC = () => {
       ),
     [filteredBatches]
   );
+
+  // QC Impact Assessment: map each On-Hold / Failed batch to affected samples, parameters, analytical results, pending COAs, and issued COAs
+  const impactAssessments = useMemo(() => {
+    const isIssuedCoaStatus = (s: string) => s === 'Issued' || s === 'Amended' || s === 'Reissued';
+
+    return heldBatches.map((batch) => {
+      const explicitIds = new Set<string>(
+        [...(batch.affectedSampleIds || []), ...(batch.associatedSampleIds || [])]
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const batchMethod = (batch.method || '').trim().toLowerCase();
+      const batchParam = (batch.parameterName || '').trim().toLowerCase();
+      const batchInstId = batch.instrumentId || '';
+      const batchInstTag = (batch.instrumentTag || '').trim().toLowerCase();
+
+      const matchedSampleIdSet = new Set<string>();
+      const matchedSpIds = new Set<string>();
+      let affectedResultCount = 0;
+      const affectedParamNames = new Set<string>();
+
+      for (const sp of samplingPoints) {
+        const spIdLow = sp.id.toLowerCase();
+        const sampleIdLow = (sp.sampleId || '').toLowerCase();
+        const explicitlyLinked = explicitIds.has(spIdLow) || explicitIds.has(sampleIdLow);
+
+        const matchingParams = sp.parameters.filter((p) => {
+          const methodHit = batchMethod && (p.method || '').trim().toLowerCase() === batchMethod;
+          const paramHit = batchParam && (p.name || '').trim().toLowerCase() === batchParam;
+          const instHit =
+            (batchInstId && p.instrumentId === batchInstId) ||
+            (batchInstTag && (p.instrumentTag || '').trim().toLowerCase() === batchInstTag);
+          if (batch.holdScope === 'instrument') return instHit;
+          if (batch.holdScope === 'method') return methodHit;
+          if (batch.holdScope === 'method_and_instrument') return methodHit && instHit;
+          return explicitlyLinked || (paramHit && (methodHit || instHit));
+        });
+
+        if (explicitlyLinked || matchingParams.length > 0) {
+          matchedSpIds.add(sp.id);
+          if (sp.sampleId) matchedSampleIdSet.add(sp.sampleId);
+          const counted = matchingParams.length > 0 ? matchingParams : sp.parameters;
+          affectedResultCount += counted.length;
+          counted.forEach((p) => {
+            if (p.name) affectedParamNames.add(p.name);
+          });
+        }
+      }
+
+      const affectedSamples = sampleReceivings.filter(
+        (sr) =>
+          explicitIds.has(sr.id.toLowerCase()) ||
+          explicitIds.has((sr.sampleId || '').toLowerCase()) ||
+          (sr.sampleId && matchedSampleIdSet.has(sr.sampleId))
+      );
+
+      for (const sr of affectedSamples) {
+        if (sr.sampleId) matchedSampleIdSet.add(sr.sampleId);
+      }
+
+      const matchedCoas = coaDocuments.filter((c) => {
+        if (c.status === 'Cancelled') return false;
+        const snapshots = [c.sampleSnapshot, ...(c.additionalSampleSnapshots || [])];
+        const sampleMatch = snapshots.some(
+          (snap) =>
+            matchedSpIds.has(snap.samplingPointId) ||
+            matchedSampleIdSet.has(snap.sampleId) ||
+            explicitIds.has(snap.samplingPointId.toLowerCase()) ||
+            explicitIds.has(snap.sampleId.toLowerCase())
+        );
+        const resultMatch =
+          (batchMethod || batchParam) &&
+          c.resultsSnapshot.some((r) => {
+            const mHit = batchMethod && (r.method || '').trim().toLowerCase() === batchMethod;
+            const pHit = batchParam && (r.parameterName || '').trim().toLowerCase() === batchParam;
+            return mHit || pHit;
+          });
+        return sampleMatch || (batch.holdScope === 'method' && resultMatch);
+      });
+
+      const pendingCoas = matchedCoas.filter((c) => !isIssuedCoaStatus(c.status));
+      const issuedCoas = matchedCoas.filter((c) => isIssuedCoaStatus(c.status));
+
+      return {
+        batch,
+        affectedSamplesCount: Math.max(affectedSamples.length, matchedSampleIdSet.size, explicitIds.size),
+        affectedSampleIds: Array.from(
+          new Set([
+            ...Array.from(matchedSampleIdSet),
+            ...(batch.affectedSampleIds || []),
+            ...(batch.associatedSampleIds || []),
+          ])
+        ).slice(0, 8),
+        affectedParameters: Array.from(affectedParamNames),
+        affectedResultCount,
+        pendingCoas,
+        issuedCoas,
+      };
+    });
+  }, [heldBatches, samplingPoints, sampleReceivings, coaDocuments]);
 
   const recentQcAudits = useMemo(
     () =>
@@ -1376,6 +1479,108 @@ export const QcManagementView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+          {/* QC Impact Assessment Panel */}
+          <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5EAF0] dark:border-slate-800 px-4 py-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#172033] dark:text-white flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  QC Impact Assessment ({impactAssessments.length})
+                </h3>
+                <p className="text-[11px] text-[#718096]">
+                  Traces affected samples, analytical results, reports awaiting approval, and already-issued COAs. Issued certificates are flagged for authorized amendment review only (never auto-invalidated).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentModule('deviation-capa')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+                >
+                  <AlertOctagon className="h-3.5 w-3.5" /> Deviation &amp; CAPA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentModule('follow-up')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F5F7FA] dark:hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Action Tracker
+                </button>
+              </div>
+            </div>
+            {impactAssessments.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-[#718096]">
+                No active QC holds or failed batches requiring impact assessment.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E5EAF0] dark:divide-slate-800">
+                {impactAssessments.map((item) => (
+                  <div key={item.batch.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-rose-600">{item.batch.batchNo}</span>
+                        <span className="font-semibold text-[#172033] dark:text-white">
+                          {item.batch.parameterName} · {item.batch.method || 'Any method'}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] capitalize text-[#718096]">
+                          Scope: {(item.batch.holdScope || 'batch').replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentModule('certificate-of-analysis')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#12B8A6]/40 bg-[#12B8A6]/10 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] dark:text-teal-300 hover:bg-[#12B8A6]/20"
+                      >
+                        Review in COA <ExternalLink className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/60 dark:bg-slate-900/40 p-2.5">
+                        <div className="text-[#718096] text-[10px] uppercase font-semibold">Affected Samples</div>
+                        <div className="font-mono font-bold text-sm mt-0.5">{item.affectedSamplesCount}</div>
+                      </div>
+                      <div className="rounded-lg border border-[#E5EAF0] dark:border-slate-800 bg-[#F5F7FA]/60 dark:bg-slate-900/40 p-2.5">
+                        <div className="text-[#718096] text-[10px] uppercase font-semibold">Analytical Results</div>
+                        <div className="font-mono font-bold text-sm mt-0.5">{item.affectedResultCount}</div>
+                      </div>
+                      <div className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 p-2.5">
+                        <div className="text-amber-700 dark:text-amber-300 text-[10px] uppercase font-semibold">Pending COA Reports</div>
+                        <div className="font-mono font-bold text-sm text-amber-700 dark:text-amber-300 mt-0.5">{item.pendingCoas.length}</div>
+                      </div>
+                      <div className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-950/20 p-2.5">
+                        <div className="text-rose-700 dark:text-rose-300 text-[10px] uppercase font-semibold">Issued COAs (Assess)</div>
+                        <div className="font-mono font-bold text-sm text-rose-700 dark:text-rose-300 mt-0.5">{item.issuedCoas.length}</div>
+                      </div>
+                    </div>
+                    {(item.affectedSampleIds.length > 0 || item.affectedParameters.length > 0 || item.issuedCoas.length > 0 || item.pendingCoas.length > 0) && (
+                      <div className="flex flex-wrap gap-2 text-[11px] text-[#718096]">
+                        {item.affectedSampleIds.length > 0 && (
+                          <span>
+                            <strong className="text-[#172033] dark:text-slate-200">Samples:</strong> {item.affectedSampleIds.join(', ')}
+                          </span>
+                        )}
+                        {item.affectedParameters.length > 0 && (
+                          <span>
+                            <strong className="text-[#172033] dark:text-slate-200">Params:</strong> {item.affectedParameters.slice(0, 6).join(', ')}
+                          </span>
+                        )}
+                        {item.pendingCoas.length > 0 && (
+                          <span className="text-amber-700 dark:text-amber-300">
+                            <strong>Pending COAs:</strong> {item.pendingCoas.map((c) => c.certificateNo).join(', ')}
+                          </span>
+                        )}
+                        {item.issuedCoas.length > 0 && (
+                          <span className="text-rose-700 dark:text-rose-300">
+                            <strong>Issued COAs:</strong> {item.issuedCoas.map((c) => `${c.certificateNo} (v${c.version})`).join(', ')} — evaluate for Amendment
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

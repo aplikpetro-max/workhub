@@ -87,11 +87,13 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
 }) => {
   const {
     samplingPoints,
+    sampleReceivings,
     labTemplates,
     saveSamplingPoint,
     saveLabTemplate,
     deleteLabTemplate,
     userProfile,
+    setCurrentModule,
   } = useApp();
 
   const loggedInName = userProfile?.name || 'Aplik Sumas Arifin';
@@ -123,6 +125,9 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
   const [saveTemplateOption, setSaveTemplateOption] = useState<TemplateSaveOption>('use-existing');
   const [newTemplateName, setNewTemplateName] = useState<string>('');
   const [isTemplateManagerOpen, setIsTemplateManagerOpen] = useState<boolean>(false);
+
+  // Registered sample link from Sample Management (V2.0 workflow)
+  const [linkedSampleReceivingId, setLinkedSampleReceivingId] = useState<string>('');
 
   // Bagian B — Parameter rows
   const [rows, setRows] = useState<DraftParamRow[]>([createEmptyParamRow(0)]);
@@ -188,6 +193,67 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
     [labTemplates]
   );
 
+  // Registered samples from Sample Management ready for testing (excludes Rejected/Archived)
+  const registeredSamplesQueue = useMemo(() => {
+    const excluded = new Set(['Rejected', 'Archived', 'Dispatched', 'Delivered']);
+    return [...sampleReceivings]
+      .filter((sr) => !excluded.has(sr.status))
+      .sort((a, b) => {
+        const aTested = Boolean(a.linkedSamplingPointId) ? 1 : 0;
+        const bTested = Boolean(b.linkedSamplingPointId) ? 1 : 0;
+        if (aTested !== bTested) return aTested - bTested;
+        return `${b.receivedDate}T${b.receivedTime || '00:00'}`.localeCompare(
+          `${a.receivedDate}T${a.receivedTime || '00:00'}`
+        );
+      });
+  }, [sampleReceivings]);
+
+  const awaitingTestingCount = useMemo(
+    () => registeredSamplesQueue.filter((sr) => !sr.linkedSamplingPointId).length,
+    [registeredSamplesQueue]
+  );
+
+  const handleSelectRegisteredSample = (srId: string) => {
+    setLinkedSampleReceivingId(srId);
+    if (!srId) return;
+    const sr = sampleReceivings.find((item) => item.id === srId);
+    if (!sr) return;
+
+    setSampleId(sr.sampleId || sr.registerNo);
+    setSampleType(sr.sampleType);
+    setOtherSampleType(sr.otherSampleType || '');
+    setSamplingPoint(sr.samplingPoint);
+    setWellOrUnit(sr.originFacility || sr.samplingPoint);
+    setSamplingDate(sr.samplingDate || sr.receivedDate || getTodayLocalYMD());
+    setSamplingTime(sr.samplingTime || sr.receivedTime || getNowLocalHM());
+    setNotes(sr.remarks || '');
+    if (onJobTypeChange) {
+      const isNonRoutine =
+        sr.classification === 'Non-Routine' || sr.classification === 'Additional';
+      onJobTypeChange(isNonRoutine ? 'Additional Job' : 'Daily Routine');
+    }
+    if (sr.requestedParameters && sr.requestedParameters.length > 0) {
+      setRows(
+        sr.requestedParameters.map((pName, idx) => ({
+          id: `P-${Date.now().toString(36)}-${idx}`,
+          name: pName,
+          method: '',
+          unit: '',
+          rawValue: '',
+          notAnalyzed: false,
+          minSpecStr: '',
+          maxSpecStr: '',
+          remarks: '',
+        }))
+      );
+    }
+    setFormError(null);
+    setToastMsg(
+      `Sampel terdaftar "${sr.registerNo}" (${sr.sampleId}) dimuat dari Sample Management.`
+    );
+    window.setTimeout(() => setToastMsg(null), 4000);
+  };
+
   // Populate form when editing an existing saved record
   useEffect(() => {
     if (!editingRecord) return;
@@ -214,6 +280,7 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
 
     setActiveTemplateId(editingRecord.templateId || '');
     setActiveTemplateSourceLabel(editingRecord.templateName || '');
+    setLinkedSampleReceivingId(editingRecord.linkedSampleReceivingId || '');
     setLockFormat(false);
     setSaveTemplateOption('use-existing');
     setFormError(null);
@@ -754,6 +821,8 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
           : {}),
         imageAttachment: editingRecord?.imageAttachment,
         sourceImageUrl: editingRecord?.sourceImageUrl,
+        linkedSampleReceivingId:
+          linkedSampleReceivingId || editingRecord?.linkedSampleReceivingId || undefined,
         createdAt: editingRecord?.createdAt || nowIso,
         updatedAt: nowIso,
       };
@@ -1010,6 +1079,47 @@ export const LabEntryWorkspace: React.FC<LabEntryWorkspaceProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Pending Registered Samples Queue (Sample Management -> Testing & Analysis) */}
+        {!editingRecord && (
+          <div className="rounded-xl border border-teal-500/25 bg-teal-50/50 dark:bg-teal-950/20 p-3.5">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <label className="text-[11px] font-bold text-teal-800 dark:text-teal-300">
+                    Pilih Sampel Terdaftar dari Sample Management
+                  </label>
+                  <span className="rounded bg-teal-600/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-700 dark:text-teal-300">
+                    {awaitingTestingCount} menunggu uji
+                  </span>
+                </div>
+                <select
+                  value={linkedSampleReceivingId}
+                  onChange={(e) => handleSelectRegisteredSample(e.target.value)}
+                  className="w-full rounded-lg border border-teal-300/70 dark:border-teal-700/60 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:outline-none"
+                >
+                  <option value="">
+                    -- Pilih sampel dari Sample Management (opsional / atau input manual) --
+                  </option>
+                  {registeredSamplesQueue.map((sr) => (
+                    <option key={sr.id} value={sr.id}>
+                      {!sr.linkedSamplingPointId ? '[MENUNGGU UJI] ' : '[TERUJI] '}
+                      {sr.registerNo} · {sr.sampleId} — {sr.samplingPoint} ({sr.classification || sr.priority})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentModule('sample-receiving')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-500/35 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-900/30 shrink-0"
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                <span>Buka Sample Management</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ============================================================ */}
         {/* BAGIAN A — SAMPLE DESCRIPTION                                */}
