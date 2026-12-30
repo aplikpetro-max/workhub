@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, FileBadge2, Lock, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CoaDocument } from '../../types';
@@ -20,6 +20,7 @@ interface CoaGenerateModalProps {
   isOpen: boolean;
   onClose: () => void;
   allResults: readonly FlattenedAnalyticalResult[];
+  initialSamplingPointId?: string;
   onCreated: (coa: CoaDocument) => void;
 }
 
@@ -27,6 +28,7 @@ export const CoaGenerateModal: React.FC<CoaGenerateModalProps> = ({
   isOpen,
   onClose,
   allResults,
+  initialSamplingPointId,
   onCreated,
 }) => {
   const {
@@ -45,6 +47,15 @@ export const CoaGenerateModal: React.FC<CoaGenerateModalProps> = ({
   const [qcHoldOverrideReason, setQcHoldOverrideReason] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialSamplingPointId) {
+      setSelectedSpId(initialSamplingPointId);
+    } else if (!isOpen) {
+      setSelectedSpId('');
+      setErrorMsg(null);
+    }
+  }, [isOpen, initialSamplingPointId]);
 
   const eligibleGroups = useMemo(
     () => getCoaEligibleSampleGroups(allResults, coaDocuments),

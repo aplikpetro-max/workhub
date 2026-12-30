@@ -32,6 +32,8 @@ import {
 import { CoaGenerateModal } from './CoaGenerateModal';
 import { CoaDetailModal } from './CoaDetailModal';
 import { CoaSettingsModal } from './CoaSettingsModal';
+import { ReportApprovalTrackerPanel } from './ReportApprovalTrackerPanel';
+import { LabReportModal } from '../labMonitoring/LabReportModal';
 
 type CoaTab =
   | 'dashboard'
@@ -72,6 +74,8 @@ export const CoaView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [generateSpId, setGenerateSpId] = useState<string | undefined>(undefined);
+  const [reportModalSpId, setReportModalSpId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [selectedCoaId, setSelectedCoaId] = useState<string | null>(null);
   const [qrLookupInput, setQrLookupInput] = useState('');
@@ -392,7 +396,23 @@ export const CoaView: React.FC = () => {
 
       {/* Dashboard Tab */}
       {activeTab === 'dashboard' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="space-y-4">
+          <ReportApprovalTrackerPanel
+            language={language}
+            samplingPoints={samplingPoints}
+            allResults={allResults}
+            coaDocuments={coaDocuments}
+            canGenerateCoa={permissions.canGenerate}
+            onOpenReport={(spId) => setReportModalSpId(spId)}
+            onOpenCoa={(coaId) => setSelectedCoaId(coaId)}
+            onGenerateCoaForSample={(spId) => {
+              setGenerateSpId(spId);
+              setIsGenerateOpen(true);
+            }}
+            onOpenAnalyticalResults={() => setCurrentModule('analytical-results')}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-[#E5EAF0] dark:border-slate-800 bg-white dark:bg-[#11192C] p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#172033] dark:text-white">
               Recent Certificates
@@ -451,6 +471,7 @@ export const CoaView: React.FC = () => {
                 ))}
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
@@ -571,9 +592,19 @@ export const CoaView: React.FC = () => {
       {/* Modals */}
       <CoaGenerateModal
         isOpen={isGenerateOpen}
-        onClose={() => setIsGenerateOpen(false)}
+        onClose={() => {
+          setIsGenerateOpen(false);
+          setGenerateSpId(undefined);
+        }}
         allResults={allResults}
+        initialSamplingPointId={generateSpId}
         onCreated={(created) => setSelectedCoaId(created.id)}
+      />
+
+      <LabReportModal
+        isOpen={reportModalSpId !== null}
+        initialRecordIds={reportModalSpId ? [reportModalSpId] : []}
+        onClose={() => setReportModalSpId(null)}
       />
 
       <CoaDetailModal
